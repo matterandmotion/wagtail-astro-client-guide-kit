@@ -1,206 +1,202 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contentOnly, danglingRefs, mediaRefs, personalData, pickContent, safeFilename, storageKeyOf } from '../lib/sample.mjs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KitError } from '../lib/config.mjs';
+import { DJANGO_BOOTSTRAP, readKitJson, runPython } from '../lib/backend.mjs';
+import {
+  DATABASE_ENV,
+  copySqlite,
+  databaseCandidates,
+  databaseSource,
+  exportBootstrap,
+  findMedia,
+  imageFields,
+  looksLikePeopleData,
+  personalData,
+  postgresSettings,
+  reviewHints,
+  safeMediaName,
+  shrinkImage,
+  updateRecords,
+} from '../lib/sample.mjs';
 
-const content = {
-  categories: [
-    { id: 'categories:a', slug: 'a', status: 'published', data: { name: 'A' } },
-    { id: 'categories:b', slug: 'b', status: 'published', data: { name: 'B' } },
-    { id: 'categories:c', slug: 'c', status: 'published', data: { name: 'C' } },
-  ],
-  posts: [
-    { id: 'posts:1', slug: '1', status: 'published', locale: 'en', data: { category: '$ref:categories:c' } },
-    { id: 'posts:1:de', slug: '1', status: 'published', locale: 'de', translationOf: 'posts:1', data: { category: '$ref:categories:c' } },
-    { id: 'posts:2', slug: '2', status: 'draft', locale: 'en', data: {} },
-    { id: 'posts:2:de', slug: '2', status: 'published', locale: 'de', translationOf: 'posts:2', data: {} },
-    { id: 'posts:3', slug: '3', status: 'published', locale: 'en', data: { related: ['$ref:posts:4'] } },
-    { id: 'posts:4', slug: '4', status: 'published', locale: 'en', data: {} },
-  ],
-};
+const KIT_LIB = new URL('../lib/', import.meta.url).pathname;
+const SQLITE_HEADER = 'SQLite format 3\u0000';
 
-test('keeps published entries and drops drafts', () => {
-  const { content: out, drafts } = pickContent(content);
-  assert.equal(drafts, 1);
-  assert.ok(!out.posts.some((e) => e.id === 'posts:2'));
-  const orphan = out.posts.find((e) => e.id === 'posts:2:de');
-  assert.ok(orphan, 'a published translation of a draft is kept');
-  assert.equal(orphan.translationOf, undefined, '…without a link to the dropped draft');
-  assert.deepEqual(danglingRefs(out), []);
-});
+function tempDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-sample-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
-test('a limit keeps translations and everything kept entries point at', () => {
-  const { content: out, limited, added } = pickContent(content, { limit: 1 });
-  assert.deepEqual(out.categories.map((e) => e.id), ['categories:a', 'categories:c'], 'c is kept because post 1 points at it');
-  assert.deepEqual(out.posts.map((e) => e.id), ['posts:1', 'posts:1:de']);
-  assert.ok(limited > 0);
-  assert.equal(added, 1);
-  assert.deepEqual(danglingRefs(out), []);
-});
-
-test('references are followed through chains', () => {
-  const chain = {
-    posts: [
-      { id: 'p3', status: 'published', data: { next: '$ref:p4' } },
-      { id: 'p4', status: 'published', data: { next: '$ref:p5' } },
-      { id: 'p5', status: 'published', data: {} },
-    ],
-  };
-  assert.deepEqual(pickContent(chain, { limit: 1 }).content.posts.map((e) => e.id), ['p3', 'p4', 'p5']);
-});
-
-test('only content keys go into a sample, without byline emails or empty taxonomies', () => {
-  const exported = {
-    $schema: 's', version: '1', collections: [{ slug: 'x' }], blockTypes: [], content: { x: [] },
-    bylines: [{ slug: 'jo', displayName: 'Jo', email: 'jo@example.com' }],
-    taxonomies: [{ name: 'tag', terms: [] }, { name: 'category', terms: [{ slug: 'a' }] }], menus: [], settings: { title: 'T' },
-  };
-  const out = contentOnly(exported);
-  assert.deepEqual(Object.keys(out), ['$schema', 'version', 'content', 'bylines', 'taxonomies', 'settings']);
-  assert.equal(out.bylines[0].email, undefined);
-  assert.deepEqual(out.taxonomies.map((t) => t.name), ['category']);
-});
-
-test('finds media references and their storage keys', () => {
-  const seed = { content: { x: [{ data: { hero: { $media: { url: '/_emdash/api/media/file/01ABC.jpg', filename: 'Hero shot.jpg' } }, list: [{ img: { $media: { url: 'https://cdn.example.com/a.png' } } }] } }] } };
-  const refs = mediaRefs(seed);
-  assert.equal(refs.length, 2);
-  assert.equal(storageKeyOf(refs[0].url), '01ABC.jpg');
-  assert.equal(storageKeyOf(refs[1].url), null);
-  assert.equal(safeFilename('Hero shot.jpg', 'x'), 'Hero-shot.jpg');
-  assert.equal(safeFilename('../..', 'fallback.jpg'), 'fallback.jpg');
-  assert.equal(safeFilename('Grüne Wiese.jpg', 'x'), 'Grune-Wiese.jpg');
-});
-
-test('flags emails and phone numbers for review', () => {
-  const found = personalData({ content: { people: [{ data: { bio: 'Write to jane@example.com or call +49 30 1234 5678.' } }] } });
-  assert.deepEqual(found.map((f) => [f.kind, f.value]), [['email', 'jane@example.com'], ['phone', '+49 30 1234 5678']]);
-  assert.equal(found[0].path, 'content.people[0].data.bio');
-});
-
-test('collections that look like people\'s data are recognised by whole words', async () => {
-  const { looksLikePeopleData } = await import('../lib/sample.mjs');
-  for (const [slug, label] of [['contact_submissions', 'Contact Submissions'], ['free_trial_submissions', 'Free Trial Submissions'], ['orders', 'Orders'], ['x', 'Booking requests'], ['enquiries', '']]) {
-    assert.equal(looksLikePeopleData(slug, label), true, slug);
+const python3 = (() => {
+  try {
+    return execFileSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).trim();
+  } catch {
+    return null;
   }
-  for (const [slug, label] of [['page_contact', 'Page — Contact'], ['team_members', 'Team'], ['services', 'Services'], ['page_free_trial', 'Page — Free trial'], ['testimonials', 'Testimonials'], ['clients', 'Our clients'], ['reviews', 'About — Customer reviews']]) {
-    assert.equal(looksLikePeopleData(slug, label), false, slug);
+})();
+
+test("the export's bootstrap points DATABASES at the database to read before Django is set up", { skip: !python3 && 'no python3 here' }, async (t) => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, '.venv', 'bin'), { recursive: true });
+  symlinkSync(python3, join(dir, '.venv', 'bin', 'python'));
+  writeFileSync(join(dir, 'manage.py'), 'import os\nos.environ.setdefault("DJANGO_SETTINGS_MODULE", "mysite.settings")\n');
+  mkdirSync(join(dir, 'django'));
+  // a stand-in Django whose setup() remembers the databases it was set up with
+  writeFileSync(join(dir, 'django', '__init__.py'), 'seen = None\ndef setup():\n    global seen\n    from django.conf import settings\n    seen = dict(settings.DATABASES)\n');
+  writeFileSync(join(dir, 'django', 'conf.py'), 'class Settings:\n    DATABASES = {"default": {"NAME": "the site\'s own"}, "replica": {}}\n    DATABASE_ROUTERS = ["mysite.Router"]\nsettings = Settings()\n');
+  writeFileSync(join(dir, 'probe.py'), 'import django\nfrom django.conf import settings\nkit_json({"atSetup": django.seen, "routers": settings.DATABASE_ROUTERS})\n');
+  const database = { ENGINE: 'django.db.backends.sqlite3', NAME: '/copy/db.sqlite3' };
+  const env = { PATH: process.env.PATH, PYTHONUTF8: '1', [DATABASE_ENV]: JSON.stringify(database) };
+  const { stdout, stderr, code } = await runPython({ backendDir: dir, env, args: ['-c', exportBootstrap(), join(dir, 'probe.py')] });
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(readKitJson(stdout), { atSetup: { default: database }, routers: [] });
+});
+
+test("a bootstrap the export can't change is refused", () => {
+  assert.ok(exportBootstrap().indexOf(DATABASE_ENV) < exportBootstrap().indexOf('django.setup()'));
+  assert.equal(exportBootstrap(DJANGO_BOOTSTRAP).split('django.setup()').length, 2);
+  assert.throws(() => exportBootstrap('import django\n'), KitError);
+});
+
+test("the kit's Python files compile", { skip: !python3 && 'no python3 here' }, () => {
+  for (const file of [join(KIT_LIB, 'sample-export.py'), join(KIT_LIB, 'sample-load.py'), new URL('../templates/local-data.py', import.meta.url).pathname]) {
+    execFileSync(python3, ['-I', '-c', 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")', file]);
   }
 });
 
-// emdash-cms/emdash#5267: once export-seed links terms itself, it may pick another anchor than
-// the database's. Adding the kit's link too would make the pair point at each other.
-test('leaves terms alone when the export already links their translation group', async () => {
-  const { linkTermTranslations } = await import('../lib/sample.mjs');
-  const taxonomies = [
-    { name: 'category', locale: 'de', terms: [{ id: 'term:category:nachrichten:de', slug: 'nachrichten', label: 'Nachrichten', locale: 'de' }] },
-    { name: 'category', locale: 'en', terms: [{ id: 'term:category:news:en', slug: 'news', label: 'News', locale: 'en', translationOf: 'term:category:nachrichten:de' }] },
-  ];
-  const dbTerms = [
-    { taxonomy: 'category', id: 'A', slug: 'news', locale: 'en', group: 'A' },
-    { taxonomy: 'category', id: 'B', slug: 'nachrichten', locale: 'de', group: 'A' },
-  ];
-  assert.equal(linkTermTranslations(taxonomies, dbTerms), 0);
-  assert.equal(taxonomies[0].terms[0].translationOf, undefined, 'no link back to the term that links here');
-  assert.equal(taxonomies[1].terms[0].translationOf, 'term:category:nachrichten:de');
-});
-
-test('links translated terms the way the database groups them', async () => {
-  const { linkTermTranslations } = await import('../lib/sample.mjs');
-  const taxonomies = [
-    { name: 'category', locale: 'en', terms: [{ slug: 'news', label: 'News' }, { slug: 'campus', label: 'Campus' }] },
-    { name: 'category', locale: 'de', terms: [{ slug: 'nachrichten', label: 'Nachrichten' }, { slug: 'nur-de', label: 'Nur DE' }] },
-  ];
-  const dbTerms = [
-    { taxonomy: 'category', id: 'A', slug: 'news', locale: 'en', group: 'A' },
-    { taxonomy: 'category', id: 'B', slug: 'nachrichten', locale: 'de', group: 'A' },
-    { taxonomy: 'category', id: 'C', slug: 'campus', locale: 'en', group: 'C' },
-    { taxonomy: 'category', id: 'D', slug: 'nur-de', locale: 'de', group: 'D' },
-  ];
-  assert.equal(linkTermTranslations(taxonomies, dbTerms), 1);
-  assert.equal(taxonomies[1].terms[0].id, 'term:category:nachrichten:de');
-  assert.equal(taxonomies[1].terms[0].translationOf, 'term:category:news:en');
-  assert.equal(taxonomies[1].terms[1].translationOf, undefined);
-  assert.equal(taxonomies[0].terms[0].translationOf, undefined, 'the source term links to nothing');
-});
-
-test('stored entry IDs become $ref: and term IDs are reported', async () => {
-  const { rewriteStoredIds } = await import('../lib/sample.mjs');
-  const content = {
-    projects: [
-      { id: 'projects:school:de', slug: 'school', locale: 'de', data: { title: 'School' } },
-      { id: 'projects:school:en', slug: 'school', locale: 'en', translationOf: 'projects:school:de', data: { title: 'School' } },
-    ],
-    project_lists: [{ id: 'list-all', data: { items: [{ project: '01SCHOOLDE', column: '2' }], category: '01TERMGROUP', note: 'not an id' } }],
-  };
-  const ids = {
-    entries: [
-      { collection: 'projects', id: '01SCHOOLDE', slug: 'school', locale: 'de', group: '01SCHOOLDE' },
-      { collection: 'projects', id: '01SCHOOLEN', slug: 'school', locale: 'en', group: '01SCHOOLDE' },
-      { collection: 'project_lists', id: 'list-all', slug: null, locale: 'de', group: 'list-all' },
-    ],
-    terms: [{ taxonomy: 'category', id: '01TERMGROUP', slug: 'campus', locale: 'de', group: '01TERMGROUP' }],
-  };
-  const { rewritten, termRefs } = rewriteStoredIds(content, ids);
-  assert.equal(rewritten, 1);
-  assert.equal(content.project_lists[0].data.items[0].project, '$ref:projects:school:de');
-  assert.deepEqual(termRefs, { '01TERMGROUP': { taxonomy: 'category', slug: 'campus', locale: 'de' } });
-  assert.equal(content.project_lists[0].data.note, 'not an id');
-});
-
-test('flags test-like entries and redirects for review', async () => {
-  const { reviewHints } = await import('../lib/sample.mjs');
-  const hints = reviewHints({
-    content: { archive: [{ slug: 'example-garden', data: { title: 'Example – Garden' } }, { slug: 'riverside-park', data: { title: 'Riverside Park' } }] },
-    redirects: [{ source: '/archive/test-entry', destination: '/archive/example' }],
+test('a PostgreSQL database is read only on this machine, in read-only transactions', () => {
+  const { settings, shown } = postgresSettings('postgresql://jo:s%40cret@localhost:5433/shop');
+  assert.deepEqual(settings, {
+    ENGINE: 'django.db.backends.postgresql', NAME: 'shop', USER: 'jo', PASSWORD: 's@cret', HOST: 'localhost', PORT: '5433',
+    OPTIONS: { options: '-c default_transaction_read_only=on' },
   });
-  assert.equal(hints.length, 2);
-  assert.match(hints[0], /Example/);
-  assert.match(hints[1], /^redirects:/);
+  assert.equal(shown, 'postgresql://jo:***@localhost:5433/shop', 'the password is never shown');
+  assert.equal(postgresSettings('postgres:///shop').settings.HOST, '', 'the default socket');
+  assert.equal(postgresSettings('postgresql://%2Fvar%2Frun%2Fpostgresql/shop').settings.HOST, '/var/run/postgresql');
+  assert.equal(postgresSettings('postgresql:///shop?host=/tmp').settings.HOST, '/tmp');
+  assert.equal(postgresSettings('postgresql://[::1]/shop').settings.HOST, '::1');
+  assert.throws(() => postgresSettings('postgresql://db.example.com/shop'), /isn't this machine/);
+  assert.throws(() => postgresSettings('postgresql://localhost/shop?options=-c%20default_transaction_read_only%3Doff'), /only understands \?host=/);
+  assert.throws(() => postgresSettings('postgresql://localhost/'), /name the database/);
 });
 
-test('a stored ID whose entry was left out keeps its old value', async () => {
-  const { restoreDroppedIds } = await import('../lib/sample.mjs');
-  const content = { lists: [{ id: 'l', data: { items: [{ project: '$ref:projects:kept' }, { project: '$ref:projects:draft' }], link: '$ref:projects:draft-ref-field' } }], projects: [{ id: 'projects:kept', data: {} }] };
-  const restored = restoreDroppedIds(content, { 'projects:kept': '01KEPT', 'projects:draft': '01DRAFT' });
-  assert.equal(restored, 1);
-  assert.equal(content.lists[0].data.items[0].project, '$ref:projects:kept');
-  assert.equal(content.lists[0].data.items[1].project, '01DRAFT');
-  assert.equal(content.lists[0].data.link, '$ref:projects:draft-ref-field', 'real references stay (and are reported as dangling)');
+test('--database names a SQLite file in the website repo, or a PostgreSQL address', () => {
+  assert.deepEqual(databaseSource('backend/db.sqlite3', '/site'), { kind: 'sqlite', file: '/site/backend/db.sqlite3' });
+  assert.deepEqual(databaseSource('/data/dev.sqlite3', '/site'), { kind: 'sqlite', file: '/data/dev.sqlite3' });
+  assert.equal(databaseSource('postgresql://localhost/site', '/site').kind, 'postgresql');
+  assert.throws(() => databaseSource('mysql://localhost/site', '/site'), /not mysql/);
 });
 
-test('images that export-seed leaves as stored values become $media', async () => {
-  const { restoreStoredMedia, mediaRefs } = await import('../lib/sample.mjs');
-  const stored = (id, alt) => ({ provider: 'local', id, ...(alt ? { alt } : {}), mimeType: 'image/jpeg', filename: `${id}.jpg`, meta: { storageKey: `${id}.jpg` } });
-  const asset = (id) => ({ _type: 'reference', _ref: id, url: `/_emdash/api/media/file/${id}.jpg`, provider: 'local' });
-  const content = {
-    pages: [
-      {
-        id: 'pages:home',
-        data: {
-          hero: { $media: { url: '/_emdash/api/media/file/H.jpg', filename: 'h.jpg' } },
-          content: [
-            { _type: 'hero', image: stored('M1', 'Atrium from below') },
-            { _type: 'text', body: [{ _type: 'block', children: [] }, { _type: 'image', _key: 'i1', asset: asset('M2'), alt: 'Roof' }] },
-            { _type: 'gallery', images: [{ _type: 'image', _key: 'g1', asset: asset('M1') }, { _key: 'g2', asset: { id: 'M2' } }] },
-            { _type: 'hero', image: stored('GONE') },
-            { _type: 'cta', link: { id: 'not-media', label: 'Contact' } },
-          ],
-        },
-      },
-    ],
-  };
-  const rows = [
-    { id: 'M1', storageKey: 'M1.jpg', filename: 'atrium.jpg', alt: 'Library alt', caption: null },
-    { id: 'M2', storageKey: 'M2.jpg', filename: 'roof.jpg', alt: null, caption: 'Library caption' },
-  ];
-  assert.deepEqual(restoreStoredMedia(content, rows), { restored: 4, unknown: 1 });
-  const [hero, text, gallery, gone, cta] = content.pages[0].data.content;
-  assert.deepEqual(hero.image, { $media: { url: '/_emdash/api/media/file/M1.jpg', filename: 'atrium.jpg', alt: 'Atrium from below' } }, "the value's own alt wins");
-  assert.deepEqual(text.body[1], { _type: 'image', _key: 'i1', asset: { $media: { url: '/_emdash/api/media/file/M2.jpg', filename: 'roof.jpg', caption: 'Library caption' } }, alt: 'Roof' });
-  assert.equal(gallery.images[0].asset.$media.filename, 'atrium.jpg');
-  assert.equal(gallery.images[1].asset.$media.filename, 'roof.jpg', 'gallery images without _type too');
-  assert.equal(gone.image.id, 'GONE', 'a value naming no media item is left as it is');
-  assert.deepEqual(cta.link, { id: 'not-media', label: 'Contact' });
-  assert.deepEqual(content.pages[0].data.hero, { $media: { url: '/_emdash/api/media/file/H.jpg', filename: 'h.jpg' } });
-  assert.equal(mediaRefs({ content }).length, 5, 'step 4 now finds them');
+test('lists the SQLite files in the usual places, newest first, by what they hold', (t) => {
+  const repo = tempDir(t);
+  mkdirSync(join(repo, 'backend'));
+  writeFileSync(join(repo, 'backend', 'db.sqlite3'), `${SQLITE_HEADER}rest`);
+  writeFileSync(join(repo, 'old.db'), `${SQLITE_HEADER}rest`);
+  writeFileSync(join(repo, 'backend', 'notes.db'), 'not a database');
+  utimesSync(join(repo, 'old.db'), new Date('2020-01-01'), new Date('2020-01-01'));
+  assert.deepEqual(databaseCandidates(repo).map((c) => c.rel), [join('backend', 'db.sqlite3'), 'old.db']);
+});
+
+test('a SQLite copy takes its write-ahead log along', (t) => {
+  const dir = tempDir(t);
+  writeFileSync(join(dir, 'db.sqlite3'), 'main');
+  writeFileSync(join(dir, 'db.sqlite3-wal'), 'wal');
+  copySqlite(join(dir, 'db.sqlite3'), join(dir, 'copy.sqlite3'));
+  assert.equal(readFileSync(join(dir, 'copy.sqlite3-wal'), 'utf8'), 'wal');
+  assert.ok(!existsSync(join(dir, 'copy.sqlite3-shm')));
+});
+
+test("models that look like people's data are recognised by whole words, CamelCase too", () => {
+  for (const names of [['FormSubmission'], ['contact_submissions'], ['Order', 'order', 'orders'], ['BookingRequest'], ['NewsletterSignup'], ['Thing', 'thing', 'Enquiries']]) {
+    assert.equal(looksLikePeopleData(...names), true, names.join(' '));
+  }
+  for (const names of [['TeamMember', 'team member'], ['Testimonial'], ['Person', 'person', 'people'], ['NavigationSettings'], ['Catalog'], ['BlogPage'], ['Review', 'customer reviews']]) {
+    assert.equal(looksLikePeopleData(...names), false, names.join(' '));
+  }
+});
+
+test("storage paths can't reach outside the media folder", () => {
+  assert.equal(safeMediaName('original_images/a.jpg'), 'original_images/a.jpg');
+  assert.equal(safeMediaName('documents//b.pdf'), 'documents/b.pdf');
+  for (const bad of ['../secrets', 'a/../../b', '/etc/passwd', 'a\\b', '', null]) assert.equal(safeMediaName(bad), null, String(bad));
+});
+
+test('files are found in the folders given, also under media/ (a copy of the R2 bucket)', (t) => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, 'bucket', 'media', 'documents'), { recursive: true });
+  mkdirSync(join(dir, 'repo-media', 'documents'), { recursive: true });
+  writeFileSync(join(dir, 'bucket', 'media', 'documents', 'a.pdf'), 'from the bucket');
+  writeFileSync(join(dir, 'repo-media', 'documents', 'a.pdf'), 'from the repo');
+  writeFileSync(join(dir, 'repo-media', 'documents', 'b.pdf'), 'b');
+  const dirs = [join(dir, 'bucket'), join(dir, 'repo-media')];
+  assert.equal(readFileSync(findMedia('documents/a.pdf', dirs), 'utf8'), 'from the bucket');
+  assert.equal(readFileSync(findMedia('documents/b.pdf', dirs), 'utf8'), 'b');
+  assert.equal(findMedia('documents/c.pdf', dirs), null);
+});
+
+const sharp = await import('sharp').then((m) => m.default).catch(() => null);
+
+test('images are made smaller, upright and without metadata; their fields follow', { skip: !sharp && 'sharp is not installed' }, async (t) => {
+  const dir = tempDir(t);
+  const source = join(dir, 'big.jpg');
+  await sharp({ create: { width: 3200, height: 2400, channels: 3, background: '#c8aa78' } }).jpeg().withExif({ IFD0: { Make: 'Example Camera Maker' } }).toFile(source);
+  assert.ok((await sharp(source).metadata()).exif, 'the original has metadata');
+  const target = join(dir, 'small.jpg');
+  const facts = await shrinkImage(sharp, source, target, 1600);
+  const meta = await sharp(target).metadata();
+  assert.deepEqual([meta.width, meta.height, facts.width, facts.height], [1600, 1200, 1600, 1200]);
+  assert.equal(meta.exif, undefined, 'metadata removed');
+  assert.equal(facts.hash, createHash('sha1').update(readFileSync(target)).digest('hex'));
+  assert.deepEqual(imageFields({ width: 3200, height: 2400, focal: [1600, 1200, 800, 801] }, facts), {
+    file_size: facts.size, file_hash: facts.hash, width: 1600, height: 1200, focal_point_x: 800, focal_point_y: 600, focal_point_width: 400, focal_point_height: 401,
+  });
+  assert.equal(imageFields({ width: 3200, height: 2400, focal: [null, null, null, null] }, facts).focal_point_x, undefined, 'no focal point stays none');
+
+  const small = join(dir, 'tiny.png');
+  await sharp({ create: { width: 300, height: 200, channels: 3, background: '#000' } }).png().toFile(small);
+  const kept = await shrinkImage(sharp, small, join(dir, 'tiny-out.png'), 1600);
+  assert.deepEqual([kept.width, kept.height], [300, 200], 'never made bigger');
+});
+
+test('other files, and every file without sharp, are copied as they are', async (t) => {
+  const dir = tempDir(t);
+  writeFileSync(join(dir, 'a.gif'), 'GIF89a…');
+  const facts = await shrinkImage(sharp, join(dir, 'a.gif'), join(dir, 'b.gif'), 1600);
+  assert.equal(readFileSync(join(dir, 'b.gif'), 'utf8'), 'GIF89a…');
+  assert.deepEqual(imageFields({ width: 10, height: 10, focal: [1, 1, 1, 1] }, facts), { file_size: facts.size, file_hash: facts.hash }, 'width, height and focal point stay');
+  writeFileSync(join(dir, 'c.jpg'), 'jpeg bytes');
+  assert.equal((await shrinkImage(null, join(dir, 'c.jpg'), join(dir, 'd.jpg'), 1600)).width, null);
+});
+
+test('fixture records are updated by model and primary key', () => {
+  const records = [{ model: 'wagtailimages.image', pk: 6, fields: { title: 'Window', width: 3200 } }, { model: 'pages.person', pk: 6, fields: {} }];
+  assert.equal(updateRecords(records, [{ model: 'wagtailimages.image', pk: 6, fields: { width: 1600 } }, { model: 'wagtailimages.image', pk: 7, fields: {} }]), 1);
+  assert.deepEqual(records[0].fields, { title: 'Window', width: 1600 });
+  assert.deepEqual(records[1].fields, {});
+});
+
+test('flags emails and phone numbers for review, in StreamField text too', () => {
+  const found = personalData([
+    { model: 'pages.formpage', pk: 4, fields: { to_address: 'jane@example.com', title: 'Contact' } },
+    { model: 'pages.standardpage', pk: 6, fields: { body: '[{"type": "paragraph", "value": "<p>Call +49 30 1234 5678</p>"}]' } },
+  ]);
+  assert.deepEqual(found, [
+    { where: 'pages.formpage 4 to_address', kind: 'email', value: 'jane@example.com' },
+    { where: 'pages.standardpage 6 body', kind: 'phone', value: '+49 30 1234 5678' },
+  ]);
+});
+
+test('flags test-like titles and redirects for review', () => {
+  const hints = reviewHints([
+    { model: 'wagtailcore.page', pk: 9, fields: { title: 'Test page', slug: 'test-page' } },
+    { model: 'wagtailcore.page', pk: 10, fields: { title: 'Riverside Park', slug: 'riverside-park' } },
+    { model: 'wagtailredirects.redirect', pk: 1, fields: { old_path: '/old-about', redirect_page: 6, redirect_link: '' } },
+  ]);
+  assert.deepEqual(hints, ['wagtailcore.page 9: "Test page" looks like a test or an example', 'redirect /old-about → page 6 (keep only redirects the guide needs)']);
 });

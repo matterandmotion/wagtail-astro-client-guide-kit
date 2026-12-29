@@ -2,9 +2,11 @@
  * The local copy's content. A fresh local copy starts with an empty database; seedLocalCopy fills
  * it, right after `migrate`, from the first of these that exists:
  *
- * 1. sample/content.json: the guide's sample content, a Django fixture (`manage.py loaddata`),
- *    with its files in sample/media/ (copied into the backend's media folder); Wagtail's
- *    reference and search indexes are rebuilt after it;
+ * 1. sample/content.json: the guide's sample content (made by `npm run sample:export`), Django
+ *    fixtures that replace what migrations made (kit/lib/sample-load.py: the home page and its
+ *    site), with their files in sample/media/ (copied into the backend's media folder); then the
+ *    page tree is checked and its URL paths set (`fixtree`, `set_url_paths`), and Wagtail's
+ *    reference and search indexes are rebuilt;
  * 2. the website's own demo content, when it has a `seed_demo` command (the starter does);
  * 3. nothing: the site starts empty.
  *
@@ -13,9 +15,13 @@
  */
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { KitError, ROOT } from './config.mjs';
-import { errorTail } from './backend.mjs';
+import { errorTail, readKitJson } from './backend.mjs';
+
+/** Loads sample/content.json in place of what migrations made. */
+export const LOAD_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'sample-load.py');
 
 /** The guide's sample files, in `root` (the guide's folder). */
 export const samplePaths = (root = ROOT) => ({
@@ -60,7 +66,7 @@ export function sampleFingerprint(root = ROOT) {
  *   commands?: Set<string>,
  * }} ctx `mediaRoot` is the backend's MEDIA_ROOT; the runners are local-site.mjs's, bound to the
  *   guide's config; `commands` are the backend's manage.py commands, when the caller has them
- * @returns {Promise<{ content: 'sample' | 'seed_demo' | 'none', mediaFiles: number, localData: boolean }>}
+ * @returns {Promise<{ content: 'sample' | 'seed_demo' | 'none', mediaFiles: number, localData: boolean, objects?: number }>}
  */
 export async function seedLocalCopy(ctx) {
   const { root = ROOT, mediaRoot, runManage, runDjangoScript, log = () => {} } = ctx;
@@ -74,6 +80,7 @@ export async function seedLocalCopy(ctx) {
 
   let content = 'none';
   let mediaFiles = 0;
+  let objects;
   if (existsSync(paths.content)) {
     const files = filesUnder(paths.media);
     if (files.length) {
@@ -83,7 +90,14 @@ export async function seedLocalCopy(ctx) {
       mediaFiles = files.length;
     }
     log('Loading the sample content (sample/content.json)');
-    await manage(['loaddata', paths.content], 'Loading sample/content.json');
+    objects = readKitJson(await runDjangoScript(LOAD_SCRIPT, [paths.content]), 'sample-load.py').objects;
+    // the sample leaves out pages below the ones it drops: the tree's child counts must follow
+    log('Checking the page tree (manage.py fixtree, set_url_paths)');
+    const tree = await manage(['fixtree', '--noinput'], 'manage.py fixtree');
+    if (/Remaining problems|Orphaned/.test(tree.stdout)) {
+      throw new KitError(`The page tree in sample/content.json is broken, and fixtree couldn't mend it:\n${tree.stdout.trim().split('\n').map((l) => `  ${l}`).join('\n')}\nRun npm run sample:export again.`);
+    }
+    await manage(['set_url_paths'], 'manage.py set_url_paths');
     // loaddata saves skip the signals that keep Wagtail's indexes current
     log("Rebuilding Wagtail's reference and search indexes");
     await manage(['rebuild_references_index'], 'manage.py rebuild_references_index');
@@ -110,5 +124,5 @@ export async function seedLocalCopy(ctx) {
     const said = out.replace(/^---KIT-JSON-BEGIN---$[\s\S]*?^---KIT-JSON-END---$/gm, '');
     for (const line of said.split('\n').filter((l) => l.trim())) log(`  ${line}`);
   }
-  return { content, mediaFiles, localData };
+  return { content, mediaFiles, localData, ...(objects === undefined ? {} : { objects }) };
 }

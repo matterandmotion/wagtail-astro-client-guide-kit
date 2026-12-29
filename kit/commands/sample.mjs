@@ -1,149 +1,119 @@
 /**
- * `kit sample export`: makes the guide's sample seed (sample/seed.json and sample/media/) from a
- * copy of the developer's local dev database, so the screenshots show the client's real content.
+ * `kit sample export`: makes the guide's sample content (sample/content.json and sample/media/)
+ * from the developer's local database of the website, so the screenshots show the client's real
+ * content. The database is never written: a SQLite file is copied and the copy is read; a
+ * PostgreSQL database is read in a read-only transaction.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
-import { binOf } from '../lib/emdash-cli.mjs';
-import { PATHS, isServing, prepareSnapshot, safeEnv, siteUrl, startServer, stopServer, waitUntilFree } from '../lib/local-site.mjs';
-import { contentOnly, danglingRefs, linkTermTranslations, looksLikePeopleData, mediaRefs, personalData, pickContent, readDatabaseIds, restoreDroppedIds, restoreStoredMedia, reviewHints, rewriteStoredIds, safeFilename, storageKeyOf } from '../lib/sample.mjs';
+import { errorTail, pythonOf, readKitJson, runPython } from '../lib/backend.mjs';
+import { PATHS, backendEnv, ensureSite, siteState } from '../lib/local-site.mjs';
+import {
+  DATABASE_ENV,
+  PEOPLE_WORDS,
+  copySqlite,
+  databaseCandidates,
+  databaseSource,
+  exportBootstrap,
+  fileFacts,
+  findMedia,
+  imageFields,
+  isSqliteFile,
+  personalData,
+  reviewHints,
+  safeMediaName,
+  shrinkImage,
+  updateRecords,
+} from '../lib/sample.mjs';
+import { samplePaths } from '../lib/seed.mjs';
 import { checkRepo, resolveCommit } from '../lib/site-repo.mjs';
 
-export const summary = "export: sample/seed.json from a copy of a local database (npm run sample:export).";
+const EXPORT_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'sample-export.py');
+
+export const summary = 'export: sample/content.json from a local database of the website (npm run sample:export).';
 export const usage = `Usage: npm run sample:export -- [options]
 
-Makes the guide's sample content from the developer's local dev database of the website, so
-screenshots show the client's real content. The database is copied first; the copy is what's
-read. Writes sample/seed.json (content only, in EmDash's seed format) and sample/media/ (the
-media files it uses, made smaller), replacing what was there. Then run npm run site, which
-rebuilds the local copy with it.
+Makes the guide's sample content from the developer's local database of the website, so
+screenshots show the client's real content. The website's own code (the local copy's backend, at
+site.ref) reads it. Writes sample/content.json (Django fixtures: content only) and sample/media/
+(the files it uses, images made smaller), replacing both; sample/local-data.py stays. Then run
+npm run site, which rebuilds the local copy with it.
 
 Options:
-  --database <file>  the local database to copy, relative to the website repo or absolute.
-                     Without it, the kit only lists the ones it finds (SQLite files, and D1's
-                     local state in .wrangler/ or .cloudflare/) and changes nothing: ask the
-                     developer which one to use, and whether it holds data copied from the
-                     live site.
-  --skip <a,b>       leave these collections out
-  --include <a,b>    keep collections the kit leaves out because their name looks like
-                     people's data (submissions, forms, orders, customers, messages, bookings…),
-                     after checking they hold none
-  --uploads <dir>    a folder holding the database's media files, when they aren't in the
-                     website repo's usual places
-  --limit <n>        keep at most n entries per collection (plus their translations and every
-                     entry they link to)
+  --database <db>    the database to read:
+                     - a SQLite file, relative to the website repo or absolute (the starter's
+                       local database is backend/db.sqlite3). It's copied first; only the copy
+                       is read (and migrated, when it's behind the website's code).
+                     - a PostgreSQL database on this machine: postgresql://localhost/<name>
+                       (user, password and port in the address if it needs them). It's read in
+                       a read-only transaction.
+                     Without it, the kit only lists the SQLite files it finds and changes
+                     nothing: ask the developer which database to use, and whether it holds
+                     data copied from the live site.
+  --skip <a,b>       leave these out: app.Model labels (pages.Person) or whole apps
+  --include <a,b>    keep models the kit leaves out because their names look like people's
+                     data (submissions, orders, messages, bookings…), after checking they
+                     hold none
+  --uploads <dir>    a folder holding the media files (relative to the website repo, or
+                     absolute), when they aren't all in its backend/media/: a copy of the
+                     site's R2 bucket, say. Files are looked for there first.
+  --limit <n>        keep at most n pages of each page type, n of each snippet and n images
+                     (plus their translations, their pages' parents and everything they use)
   --max-size <px>    the longest side of images in sample/media (default 1600: screenshots
                      are taken at twice an 800 px column)
-  --keep-drafts      keep unpublished entries too (default: published only)
+  --keep-drafts      keep unpublished pages and snippets too (default: published only)
 
-Media files are found in the website repo's local folders by their storage key, or, for sites
-on Cloudflare R2, by briefly running the local copy on a copy of their local state
-(.wrangler/state, or .cloudflare/state for sites with cloudflare.config.ts). Images inside
-blocks, rich text and galleries come along too (before EmDash 1.7.1, export-seed left those
-pointing at the database's media items).
-Check the review list at the end: anything personal must come out of sample/seed.json.`;
+Always left out: users, groups, sessions, form submissions, revisions, log entries, comments,
+workflows and their states, page subscriptions, locks, privacy settings, renditions, embeds,
+the search and reference indexes, and the starter's snapshots and deployments. Links to them
+are emptied (a page's owner, an image's uploader). Pages below a page that's left out go with it.
+Documents come along only when kept content uses them.
+Check the review list at the end: anything personal must come out of sample/content.json.`;
 
 const log = (line) => console.log(line);
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+const list = (value) => (value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Where Cloudflare's local dev keeps D1 and R2 data: Wrangler's folder, and the Cloudflare CLI's (cloudflare.config.ts). */
-const DEV_STATE_DIRS = ['.wrangler/state', '.cloudflare/state'];
-
-/** Local databases in the website repo, newest first. */
-function databaseCandidates(repo) {
-  const found = [];
-  const add = (dir, test) => {
-    const full = join(repo, dir);
-    if (!existsSync(full)) return;
-    for (const name of readdirSync(full)) {
-      if (!test(name)) continue;
-      const file = join(full, name);
-      const s = statSync(file);
-      if (s.isFile()) found.push({ file, rel: relative(repo, file), size: s.size, mtime: s.mtime });
-    }
-  };
-  for (const state of DEV_STATE_DIRS) add(`${state}/v3/d1/miniflare-D1DatabaseObject`, (n) => n.endsWith('.sqlite') && n !== 'metadata.sqlite');
-  for (const dir of ['.', '.emdash', 'data']) add(dir, (n) => /\.(db|sqlite)$/.test(n));
-  return found.sort((a, b) => b.mtime - a.mtime);
+/** The local copy's backend at the guide's site.ref: the website's own code reads the database. */
+async function ensureBackend(config, commit) {
+  const state = siteState(config);
+  if (state?.commit === commit && existsSync(join(PATHS.backend, 'manage.py')) && existsSync(pythonOf(PATHS.backend))) return;
+  log("The export runs with the website's own code: setting up the local copy first (as npm run site does)");
+  await ensureSite(config);
 }
 
-/** Folders the website repo ignores (its local data), except dependencies and build output. */
-function ignoredFolders(repo) {
-  let out = '';
-  try {
-    out = execFileSync('git', ['-C', repo, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory'], { encoding: 'utf8', maxBuffer: 64 << 20 });
-  } catch {
-    return [];
+/** Lists the SQLite files in the website repo, and how to choose. Changes nothing. */
+function listCandidates(repo) {
+  const candidates = databaseCandidates(repo);
+  const rows = candidates.map((c) => `  ${c.rel}  (${mb(c.size)}, changed ${c.mtime.toISOString().slice(0, 16).replace('T', ' ')} UTC)`).join('\n');
+  log(
+    candidates.length
+      ? `SQLite databases in the website repo, newest first:\n${rows}\n`
+      : 'Found no SQLite database in the website repo (the starter keeps its local one in backend/db.sqlite3).\n',
+  );
+  log(
+    "Ask the developer which database holds the site's content, and whether it holds data copied from the live site (users, form submissions). Then run:\n" +
+      '  npm run sample:export -- --database <file>\n' +
+      'or, for a PostgreSQL database on this machine:\n' +
+      '  npm run sample:export -- --database postgresql://localhost/<name>',
+  );
+}
+
+/** Explains what the export script answered instead of a sample. */
+function exportError(result, source, ref) {
+  if (result.error === 'not-wagtail') return new KitError(`${source} isn't a database of a Wagtail site (it has no pages table). Ask the developer which database the website uses locally.`);
+  if (result.error === 'behind') {
+    const names = result.behind.slice(0, 5).join(', ') + (result.behind.length > 5 ? '…' : '');
+    return new KitError(
+      `${source} is ${plural(result.behind.length, 'migration')} behind the website at site.ref (${ref}): ${names}. ` +
+        "The kit doesn't migrate a PostgreSQL database. Ask the developer to run manage.py migrate on it, or set site.ref in guide.config.json to the commit the database matches.",
+    );
   }
-  const skip = /^(node_modules|\.wrangler|\.cloudflare|dist|\.astro|\.git|\.local-site|\.next|\.cache|\.vercel|\.netlify)\/$/;
-  return out.split('\n').filter((l) => l.endsWith('/') && !skip.test(l)).map((l) => join(repo, l));
-}
-
-/** Finds files named after storage keys under the given folders (a few levels deep). */
-function findByName(folders, keys, depth = 5) {
-  const wanted = new Set(keys);
-  const found = new Map();
-  const walk = (dir, level) => {
-    if (level > depth || found.size === wanted.size) return;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const full = join(dir, e.name);
-      if (e.isDirectory() && e.name !== 'node_modules') walk(full, level + 1);
-      else if (e.isFile() && wanted.has(e.name) && !found.has(e.name)) found.set(e.name, full);
-    }
-  };
-  for (const folder of folders) walk(folder, 0);
-  return found;
-}
-
-/** Downloads media files by key from a short-lived local copy running on a copy of the website's dev state. */
-async function fetchFromDevState({ repo, commit, port, keys, into, states }) {
-  log(`Running the local copy on a copy of the website's ${states.join(' and ')} to fetch ${keys.length} media files`);
-  await prepareSnapshot({ repo, commit, port, fresh: true, why: 'a fresh copy of the website for the dev data', log });
-  for (const state of states) cpSync(join(repo, state), join(PATHS.site, state), { recursive: true });
-  const url = siteUrl(port);
-  const found = new Map();
-  try {
-    await startServer(port);
-    for (const key of keys) {
-      const response = await fetch(`${url}/_emdash/api/media/file/${encodeURIComponent(key)}`);
-      if (!response.ok) continue;
-      const file = join(into, key);
-      writeFileSync(file, Buffer.from(await response.arrayBuffer()));
-      found.set(key, file);
-    }
-  } finally {
-    stopServer();
-    await waitUntilFree(port).catch(() => {});
-    // throw the copied dev data away; npm run site starts from a fresh database
-    await prepareSnapshot({ repo, commit, port, fresh: true, why: 'the website again for a fresh database (dev data removed)', log });
-  }
-  return found;
-}
-
-const RASTER = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.tif', '.tiff']);
-
-/** Copies a media file into sample/media, making raster images at most `maxSize` px and dropping their metadata. */
-async function writeMedia(sharp, source, target, maxSize) {
-  const ext = extname(target).toLowerCase();
-  if (!sharp || !RASTER.has(ext)) {
-    copyFileSync(source, target);
-    return;
-  }
-  let image = sharp(source, { failOn: 'none' }).rotate().resize({ width: maxSize, height: maxSize, fit: 'inside', withoutEnlargement: true });
-  if (ext === '.jpg' || ext === '.jpeg') image = image.jpeg({ quality: 78, mozjpeg: true });
-  else if (ext === '.png') image = image.png({ compressionLevel: 9 });
-  else if (ext === '.webp') image = image.webp({ quality: 78 });
-  else if (ext === '.avif') image = image.avif({ quality: 55 });
-  await image.toFile(target);
+  return new KitError(result.message ?? `sample-export.py answered: ${JSON.stringify(result)}`);
 }
 
 export async function run(args) {
@@ -167,172 +137,198 @@ export async function run(args) {
   if (!(Number.isInteger(maxSize) && maxSize >= 200)) throw new KitError('--max-size must be a whole number of pixels, 200 or more.');
 
   const config = loadConfig();
-  const { repo, port } = config.site;
+  const { repo } = config.site;
   checkRepo(repo);
   const commit = resolveCommit(repo, config.site.ref);
 
-  // 1. the database to read, copied first
-  let database = values.database ? (isAbsolute(values.database) ? values.database : resolve(repo, values.database)) : null;
-  if (!database) {
-    // never choose for the developer: which database holds the real content is theirs to say
-    const candidates = databaseCandidates(repo);
-    const list = candidates.map((c) => `  ${c.rel}  (${mb(c.size)}, changed ${c.mtime.toISOString().slice(0, 16).replace('T', ' ')} UTC)`).join('\n');
-    log(
-      candidates.length
-        ? `Local databases in the website repo, newest first:\n${list}\n\nAsk the developer which one holds the site's content (and whether it holds data copied from the live site), then run:\n  npm run sample:export -- --database <file>`
-        : 'Found no local database in the website repo. Ask the developer where it is, then run: npm run sample:export -- --database <file>',
-    );
+  // 1. the database to read: never chosen for the developer, never written
+  if (!values.database) {
+    listCandidates(repo);
     return 0;
   }
-  if (!existsSync(database)) throw new KitError(`No database at ${database}.`);
+  const source = databaseSource(values.database, repo);
   const work = join(PATHS.dir, 'export');
   rmSync(work, { recursive: true, force: true });
-  mkdirSync(join(work, 'media'), { recursive: true });
-  const copy = join(work, basename(database));
-  for (const suffix of ['', '-wal', '-shm']) if (existsSync(database + suffix)) copyFileSync(database + suffix, copy + suffix);
-  log(`Copied ${relative(repo, database) || database} (${mb(statSync(database).size)}); reading the copy`);
-
-  // 2. export it with the website's own EmDash
-  await prepareSnapshot({ repo, commit, port, log });
-  const cli = binOf(PATHS.site, 'emdash');
-  const result = spawnSync(process.execPath, [cli.file, 'export-seed', '--database', copy, '--with-content=all'], {
-    cwd: PATHS.site,
-    env: safeEnv(),
-    encoding: 'utf8',
-    maxBuffer: 1 << 30,
-  });
-  if (result.status !== 0) throw new KitError(`emdash export-seed failed:\n${result.stderr.trim().split('\n').slice(-8).join('\n')}`);
-  let exported;
+  mkdirSync(work, { recursive: true });
   try {
-    exported = JSON.parse(result.stdout);
-  } catch {
-    throw new KitError(`emdash export-seed didn't print a seed:\n${result.stdout.slice(0, 300)}`);
+    const written = await exportSample({ config, repo, commit, source, work, values, limit, maxSize });
+    // 5. what was written, and what to review
+    report({ ...written, maxSize, limit, values, ref: config.site.ref });
+  } finally {
+    // the copy of the developer's database goes, whatever happened
+    rmSync(work, { recursive: true, force: true });
+  }
+  return 0;
+}
+
+/** Steps 1 to 4: reads the database, writes sample/; returns what the report needs. */
+async function exportSample({ config, repo, commit, source, work, values, limit, maxSize }) {
+  let database;
+  let shown;
+  if (source.kind === 'sqlite') {
+    if (!existsSync(source.file)) throw new KitError(`No database at ${source.file}.`);
+    if (!isSqliteFile(source.file)) throw new KitError(`${source.file} isn't a SQLite database.`);
+    const copy = join(work, basename(source.file));
+    copySqlite(source.file, copy);
+    shown = relative(repo, source.file).startsWith('..') ? source.file : relative(repo, source.file);
+    log(`Copied ${shown} (${mb(statSync(source.file).size)}); reading the copy`);
+    database = { ENGINE: 'django.db.backends.sqlite3', NAME: copy };
+  } else {
+    shown = source.shown;
+    log(`Reading ${shown} in a read-only transaction`);
+    database = source.settings;
   }
 
-  // 3. content only, published only, limited if asked
-  const sample = contentOnly(exported);
-  const include = new Set((values.include ?? '').split(',').map((s) => s.trim()).filter(Boolean));
-  const skip = new Set((values.skip ?? '').split(',').map((s) => s.trim()).filter(Boolean));
-  const labels = Object.fromEntries((exported.collections ?? []).map((c) => [c.slug, c.label ?? c.slug]));
-  for (const name of [...include, ...skip]) if (!sample.content?.[name]) throw new KitError(`--include/--skip: no collection "${name}" in the export (${Object.keys(sample.content ?? {}).join(', ')})`);
-  const leftOut = [];
-  for (const slug of Object.keys(sample.content ?? {})) {
-    const people = looksLikePeopleData(slug, labels[slug]);
-    if (skip.has(slug) || (people && !include.has(slug))) {
-      leftOut.push(`${slug}${people && !skip.has(slug) ? ' (looks like people\'s data)' : ''}`);
-      delete sample.content[slug];
-    }
+  // 2. read it with the website's own models
+  await ensureBackend(config, commit);
+  const optionsFile = join(work, 'options.json');
+  const recordsFile = join(work, 'records.json');
+  writeFileSync(
+    optionsFile,
+    JSON.stringify({ keepDrafts: Boolean(values['keep-drafts']), limit: limit ?? null, skip: list(values.skip), include: list(values.include), peopleWords: [...PEOPLE_WORDS], migrate: source.kind === 'sqlite' }),
+  );
+  const { stdout, stderr, code } = await runPython({
+    backendDir: PATHS.backend,
+    env: { ...backendEnv(config), [DATABASE_ENV]: JSON.stringify(database) },
+    args: ['-c', exportBootstrap(), EXPORT_SCRIPT, optionsFile, recordsFile],
+    timeoutMs: 1_800_000,
+  });
+  if (code !== 0) {
+    const tail = errorTail(`${stdout}\n${stderr}`);
+    const hint = /no such (table|column)|does not exist|UndefinedTable|UndefinedColumn/.test(tail)
+      ? `\nThe database doesn't match the website at site.ref (${config.site.ref}). Set site.ref in guide.config.json to the commit the database matches, or ask the developer to migrate it.`
+      : /password authentication|connection refused|could not connect|role .* does not exist/i.test(tail)
+        ? '\nCheck the address: user, password, port and database name.'
+        : '';
+    throw new KitError(`Reading ${shown} failed:\n${tail}${hint}`);
   }
-  // what export-seed leaves out, from the database copy: the links between translated terms,
-  // and entry IDs that content stores as plain values. They become $ref: before entries are
-  // picked, so --limit keeps the entries they name and seeding maps them to the new IDs.
-  const ids = await readDatabaseIds(copy, Object.keys(sample.content ?? {}));
-  let linked = 0;
-  let stored = { rewritten: 0, termRefs: {} };
-  if (ids) {
-    linked = linkTermTranslations(sample.taxonomies, ids.terms);
-    stored = rewriteStoredIds(sample.content ?? {}, ids);
-  }
-  const picked = pickContent(sample.content ?? {}, { keepDrafts: values['keep-drafts'], limit });
-  sample.content = picked.content;
-  const putBack = restoreDroppedIds(sample.content, stored.original);
-  // images inside blocks, rich text and galleries, which export-seed leaves as stored values
-  // naming the database's media items: as $media, step 4 brings their files along
-  const storedMedia = ids ? restoreStoredMedia(sample.content, ids.media) : { restored: 0, unknown: 0 };
-  const dangling = danglingRefs(sample.content);
-  const idsFile = join(ROOT, 'sample', 'ids.json');
-  rmSync(idsFile, { force: true });
+  const result = readKitJson(stdout, 'sample-export.py');
+  if (result.error) throw exportError(result, shown, config.site.ref);
+  const records = JSON.parse(readFileSync(recordsFile, 'utf8'));
 
-  // 4. the media files it uses
-  const refs = mediaRefs(sample);
-  const localRefs = refs.filter((r) => storageKeyOf(r.url));
-  const keys = [...new Set(localRefs.map((r) => storageKeyOf(r.url)))];
-  const folders = [...(values.uploads ? [resolve(repo, values.uploads)] : []), ...ignoredFolders(repo)];
-  const found = findByName(folders, keys);
-  const missing = keys.filter((k) => !found.has(k));
-  const states = DEV_STATE_DIRS.filter((state) => existsSync(join(repo, state)));
-  if (missing.length && states.length) {
-    if (await isServing(siteUrl(port))) log('The local copy is running; it will be stopped (start it again with npm run site afterwards).');
-    const fetched = await fetchFromDevState({ repo, commit, port, keys: missing, into: join(work, 'media'), states });
-    for (const [k, v] of fetched) found.set(k, v);
-  }
-  const stillMissing = keys.filter((k) => !found.has(k));
-
+  // 3. the files kept content uses, images made smaller
   let sharp = null;
   try {
     sharp = (await import('sharp')).default;
   } catch {
-    log('note: sharp is not installed; media files are copied at full size.');
+    log('note: sharp is not installed (npm install); images are copied at full size.');
   }
-  const mediaDir = join(ROOT, 'sample', 'media');
-  rmSync(mediaDir, { recursive: true, force: true });
+  const mediaRoot = isAbsolute(result.mediaRoot) ? result.mediaRoot : join(repo, 'backend', result.mediaRoot);
+  const dirs = [...(values.uploads ? [resolve(repo, values.uploads)] : []), mediaRoot];
+  const stage = join(work, 'sample');
+  const written = new Map();
+  const missing = [];
+  const updates = [];
   let before = 0;
   let after = 0;
-  const names = new Map();
-  for (const ref of localRefs) {
-    const key = storageKeyOf(ref.url);
-    if (!found.has(key)) {
-      ref.missing = true;
+  for (const file of result.files) {
+    const name = safeMediaName(file.name);
+    const from = name && findMedia(name, dirs);
+    if (!from) {
+      missing.push(file);
       continue;
     }
-    if (!names.has(key)) {
-      const name = safeFilename(ref.filename, key);
-      const target = join(mediaDir, key, extname(name) ? name : `${name}${extname(key)}`);
-      mkdirSync(join(mediaDir, key), { recursive: true });
-      await writeMedia(sharp, found.get(key), target, maxSize);
-      before += statSync(found.get(key)).size;
-      after += statSync(target).size;
-      names.set(key, relative(join(ROOT, 'sample'), target).split('\\').join('/'));
+    if (!written.has(name)) {
+      const target = join(stage, 'media', name);
+      mkdirSync(dirname(target), { recursive: true });
+      const facts = file.kind === 'image' ? await shrinkImage(sharp, from, target, maxSize) : { ...copyAs(from, target), width: null, height: null };
+      before += statSync(from).size;
+      after += facts.size;
+      written.set(name, facts);
     }
-    ref.file = names.get(key);
-    delete ref.url;
+    if (file.kind === 'image') updates.push({ model: file.model, pk: file.pk, fields: imageFields(file, written.get(name)) });
   }
-  // a reference whose file wasn't found would fail to load: leave the field empty instead
-  const dropMissing = (value) => {
-    if (Array.isArray(value)) return value.map(dropMissing);
-    if (value && typeof value === 'object') {
-      if (value.$media?.missing) return null;
-      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, dropMissing(v)]));
-    }
-    return value;
-  };
-  for (const key of Object.keys(sample)) if (!['$schema', 'version'].includes(key)) sample[key] = dropMissing(sample[key]);
+  const missingImages = missing.filter((f) => f.kind === 'image');
+  if (missingImages.length) {
+    const names = missingImages.slice(0, 8).map((f) => `  ${f.title ? `"${f.title}" ` : ''}${f.name}`).join('\n');
+    throw new KitError(
+      `${plural(missingImages.length, "image's file wasn't", "images' files weren't")} found in ${dirs.join(' or ')}:\n${names}${missingImages.length > 8 ? '\n  …' : ''}\n` +
+        'An image without its file breaks the admin and the website in the local copy. Ask the developer for the files: point --uploads at a folder that holds them ' +
+        '(the site\'s media folder, or a copy of its R2 bucket), or have them deleted from that database. Nothing was written.',
+    );
+  }
+  updateRecords(records, updates);
 
-  mkdirSync(join(ROOT, 'sample'), { recursive: true });
-  writeFileSync(join(ROOT, 'sample', 'seed.json'), `${JSON.stringify(sample, null, 2)}\n`);
-  if (Object.keys(stored.termRefs).length) writeFileSync(idsFile, `${JSON.stringify({ about: 'Term IDs the sample content stores as plain values, and the term each named in the developer\'s database. Seeding gives terms new IDs: sample/local-data.mjs can look each up by taxonomy, slug and locale and write the new ID.', terms: stored.termRefs }, null, 2)}\n`);
-  rmSync(work, { recursive: true, force: true });
+  // 4. sample/content.json and sample/media/, replaced together
+  writeFileSync(join(stage, 'content.json'), `${JSON.stringify(records, null, 2)}\n`);
+  const paths = samplePaths(ROOT);
+  mkdirSync(paths.dir, { recursive: true });
+  rmSync(paths.media, { recursive: true, force: true });
+  rmSync(paths.content, { force: true });
+  renameSync(join(stage, 'content.json'), paths.content);
+  if (existsSync(join(stage, 'media'))) renameSync(join(stage, 'media'), paths.media);
+  return { result, records, written, missing, before, after, sharp };
+}
 
-  // 5. what was written, and what to review
-  const counts = Object.entries(sample.content).map(([c, e]) => `${c} ${e.length}`).join(', ');
-  log(`\nWrote sample/seed.json: ${counts || 'no content'}`);
-  if (leftOut.length) log(`  left out these collections: ${leftOut.join(', ')} (--include <slug> keeps one that holds no personal data)`);
-  if (picked.drafts) log(`  left out ${picked.drafts} unpublished entries${values['keep-drafts'] ? '' : ' (--keep-drafts keeps them)'}`);
-  if (limit) log(`  --limit ${limit}: left out ${picked.limited}; kept ${picked.added} more because kept entries link to them`);
-  log(`Wrote sample/media/: ${names.size} files, ${mb(after)} (from ${mb(before)}; images at most ${maxSize} px, metadata removed)`);
-  if (after > 50e6) log(`  that's a lot for a git repo; --limit <n> keeps fewer entries per collection`);
-  if (stillMissing.length) log(`  ${stillMissing.length} media files weren't found and those fields are left empty: ${stillMissing.slice(0, 5).join(', ')}${stillMissing.length > 5 ? '…' : ''} (point at their folder with --uploads)`);
-  const external = refs.length - localRefs.length;
-  if (external) log(`  ${external} media references point at other sites; EmDash downloads them when seeding`);
-  if (dangling.length) log(`  warning: ${dangling.length} references point at entries that aren't in the sample: ${dangling.slice(0, 3).join('; ')}`);
-  if (!ids) log('  note: this Node has no built-in SQLite, so term translations, stored IDs and images inside blocks and rich text were not restored (Node 22.13 or newer has it)');
-  if (storedMedia.restored) log(`  carried over ${storedMedia.restored} images and files inside blocks, rich text and galleries (export-seed leaves those out)`);
-  if (storedMedia.unknown) log(`  warning: ${storedMedia.unknown} images name media items the database doesn't have; they won't show in the local copy`);
-  if (linked) log(`  linked ${linked} translated taxonomy terms (export-seed leaves those links out)`);
-  if (stored.rewritten) log(`  ${stored.rewritten - putBack} entry IDs stored in content now point at the seeded entries${putBack ? `; ${putBack} name entries left out (drafts…) and keep their old ID, as on the live site` : ''}`);
-  if (Object.keys(stored.termRefs).length) log(`  ${Object.keys(stored.termRefs).length} term IDs stored in content can't be mapped by seeding: see sample/ids.json, and fix them in sample/local-data.mjs`);
+/** Copies a file as it is; returns its size and SHA-1. */
+function copyAs(from, target) {
+  copyFileSync(from, target);
+  return fileFacts(target);
+}
 
-  const personal = personalData(sample);
+const KIND_WORDS = [
+  ['page', 'page'],
+  ['snippet', 'snippet'],
+  ['setting', 'setting'],
+  ['image', 'image'],
+  ['document', 'document'],
+  ['collection', 'collection'],
+  ['tag', 'tag'],
+  ['locale', 'locale'],
+  ['site', 'site'],
+  ['redirect', 'redirect'],
+  ['other', 'other row'],
+];
+
+function report({ result, records, written, missing, before, after, maxSize, limit, values, ref, sharp }) {
+  const kinds = KIND_WORDS.filter(([k]) => result.kinds[k]).map(([k, word]) => plural(result.kinds[k], word)).join(', ');
+  log(`\nWrote sample/content.json: ${kinds || 'no content'} (${plural(result.records, 'record')})`);
+  if (result.migrated) log(`  the copy was ${plural(result.migrated, 'migration')} behind the website at ${ref}: migrated the copy (the developer's database is unchanged)`);
+  if (result.ahead.length) log(`  note: the database has ${plural(result.ahead.length, 'migration')} the website at ${ref} doesn't (${result.ahead.slice(0, 3).join(', ')}${result.ahead.length > 3 ? '…' : ''}): what they added isn't in the sample`);
+  const byVerdict = (verdict) => result.leftOut.filter((m) => m.verdict === verdict);
+  const reasons = new Map();
+  for (const m of byVerdict('left')) reasons.set(m.reason, [...(reasons.get(m.reason) ?? []), `${m.model} ${m.rows}`]);
+  if (reasons.size) {
+    log('  left out (people, history and what the local copy makes itself):');
+    for (const [reason, models] of reasons) log(`    ${reason}: ${models.join(', ')}`);
+  }
+  const people = byVerdict('people');
+  if (people.length) log(`  left out because they look like people's data: ${people.map((m) => `${m.model} (${m.rows}, ${m.reason})`).join(', ')}; --include <app.Model> keeps one after checking it holds none`);
+  const skipped = byVerdict('skip');
+  if (skipped.length) log(`  left out with --skip: ${skipped.map((m) => `${m.model} ${m.rows}`).join(', ')}`);
+  if (result.drafts) log(`  left out ${plural(result.drafts, 'unpublished page or snippet', 'unpublished pages and snippets')}${values['keep-drafts'] ? '' : ' (--keep-drafts keeps them)'}`);
+  if (result.underDropped) log(`  left out ${plural(result.underDropped, 'page')} below pages that were left out`);
+  if (result.unknownPageTypes) log(`  left out ${plural(result.unknownPageTypes, 'page')} whose page type the website's code no longer has`);
+  if (limit) log(`  --limit ${limit}: left out ${result.limited}; kept ${result.added} more because kept content uses them`);
+  const cascaded = Object.entries(result.cascaded);
+  if (cascaded.length) log(`  also left out what belonged to those: ${cascaded.map(([m, n]) => `${m} ${n}`).join(', ')}`);
+  if (result.unusedDocuments) log(`  left out ${plural(result.unusedDocuments, 'document')} that kept content doesn't use`);
+  if (result.blanked.length) log(`  emptied fields that look like keys or passwords: ${result.blanked.join(', ')}`);
+  if (result.dangling.length) log(`  ${plural(result.dangling.length, 'link')} in kept content point at things that aren't in the sample (they show as missing in the local copy): ${result.dangling.slice(0, 3).join('; ')}${result.dangling.length > 3 ? '…' : ''}`);
+  if (result.unreadable) log(`  warning: ${plural(result.unreadable, 'field')} held blocks the website's code can't read; links in them weren't followed`);
+
+  log(`Wrote sample/media/: ${plural(written.size, 'file')}, ${mb(after)} (from ${mb(before)}${sharp ? `; images at most ${maxSize} px, metadata removed` : ''})`);
+  if (after > 50e6) log("  that's a lot for a git repo; --limit <n> keeps fewer pages, snippets and images");
+  if (missing.length) {
+    log(`  ${plural(missing.length, "file wasn't", "files weren't")} found (the records stay; downloading them fails in the local copy): ${missing.slice(0, 5).map((f) => f.name).join(', ')}${missing.length > 5 ? '…' : ''} (point at their folder with --uploads)`);
+  }
+  const documents = result.files.filter((f) => f.kind === 'document');
+  if (documents.length) {
+    log('\nDocuments in the sample (kept content uses them). Check none is private:');
+    for (const d of documents.slice(0, 30)) log(`  "${d.title}" ${d.name}`);
+    if (documents.length > 30) log(`  … and ${documents.length - 30} more`);
+  }
+
+  const personal = personalData(records);
   if (personal.length) {
-    log(`\nReview before committing: ${personal.length} strings look like personal data. Remove or replace any that aren't public:`);
-    for (const p of personal.slice(0, 30)) log(`  ${p.path}: ${p.kind} ${p.value}`);
+    log(`\nReview before committing: ${plural(personal.length, 'string looks', 'strings look')} like personal data. Remove or replace any that aren't public:`);
+    for (const p of personal.slice(0, 30)) log(`  ${p.where}: ${p.kind} ${p.value}`);
     if (personal.length > 30) log(`  … and ${personal.length - 30} more`);
-  } else log('\nNo email addresses or phone numbers found. Still read sample/seed.json for anything private before committing.');
-  const hints = reviewHints(sample);
+  } else log('\nNo email addresses or phone numbers found. Still read sample/content.json for anything private before committing.');
+  const hints = reviewHints(records);
   if (hints.length) {
-    log('\nAlso check (remove what the guide doesn\'t need):');
+    log("\nAlso check (remove what the guide doesn't need):");
     for (const h of hints.slice(0, 30)) log(`  ${h}`);
   }
   log('\nNext: npm run site (rebuilds the local copy with this sample)');
-  return 0;
 }

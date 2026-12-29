@@ -557,7 +557,7 @@ async function step(label, run, { check = true } = {}) {
   return result;
 }
 
-/** Migrates the fresh database, adds the content and the admin user, and brings snapshots up to date. */
+/** Migrates the fresh database, adds the admin user and the content, and brings snapshots up to date. */
 async function setUpDatabase(config, log) {
   writeFileSync(PATHS.setupLog, '');
   const info = readKitJson(await step('Reading the backend\'s settings', () => runDjangoScript(config, INFO_SCRIPT)), 'local-info.py');
@@ -565,6 +565,10 @@ async function setUpDatabase(config, log) {
   log('Making a fresh database (manage.py migrate)');
   await step('manage.py migrate', () => runManage(config, ['migrate', '--noinput']));
   const commands = new Set((await step('manage.py help --commands', () => runManage(config, ['help', '--commands']))).stdout.split('\n').map((l) => l.trim()).filter(Boolean));
+  // before the content, so sample/local-data.py can name the local admin (as an owner or author)
+  const login = localLogin();
+  log(`Adding the local admin user (${login.email}, password in ${shown(PATHS.login)})`);
+  readKitJson(await step('Adding the local admin user', () => runDjangoScript(config, LOGIN_SCRIPT, [login.email, login.password])), 'local-login.py');
   const seeded = await seedLocalCopy({
     root: ROOT,
     commands,
@@ -574,9 +578,6 @@ async function setUpDatabase(config, log) {
     runManage: (args, options) => step(`manage.py ${args.join(' ')}`, () => runManage(config, args, options), { check: false }),
     runDjangoScript: (script, args, options) => step(`python ${shown(script)}`, () => runDjangoScript(config, script, args, options)),
   });
-  const login = localLogin();
-  log(`Adding the local admin user (${login.email}, password in ${shown(PATHS.login)})`);
-  readKitJson(await step('Adding the local admin user', () => runDjangoScript(config, LOGIN_SCRIPT, [login.email, login.password])), 'local-login.py');
   // loaddata saves bypass the signals that keep the starter's page snapshots current
   if (commands.has('rebuild_snapshots')) {
     log('Bringing the page snapshots up to date (manage.py rebuild_snapshots --no-build)');
