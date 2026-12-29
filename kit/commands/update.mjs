@@ -21,7 +21,7 @@ names one. Without --apply it only shows what would change.
   --guide <folder> the guide to update (default: the one this kit is in). To update a guide
                    made before 0.3.0, which has no update command yet, run the newer kit's
                    command on it:
-                     git clone --depth 1 https://github.com/matterandmotion/emdash-client-guide-kit ../kit-new
+                     git clone --depth 1 https://github.com/matterandmotion/wagtail-astro-client-guide-kit ../kit-new
                      node ../kit-new/kit/bin/kit.mjs update --guide . --from ../kit-new
 
 What it changes:

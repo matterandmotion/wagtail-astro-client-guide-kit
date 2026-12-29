@@ -16,7 +16,7 @@ function folder(files) {
   return dir;
 }
 
-const manifest = (version, lists = {}) => ({ name: 'emdash-client-guide-kit', version, ...lists });
+const manifest = (version, lists = {}) => ({ name: 'wagtail-astro-client-guide-kit', version, ...lists });
 const LISTS = { kitFiles: ['kit', 'AGENTS.md'], templateFiles: ['.gitignore', 'astro.config.mjs', 'wrangler.jsonc'] };
 
 // the guide's kit as released, the guide with its own changes, and the new kit

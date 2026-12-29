@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 
-export const DEFAULT_REPOSITORY = 'https://github.com/matterandmotion/emdash-client-guide-kit';
+export const DEFAULT_REPOSITORY = 'https://github.com/matterandmotion/wagtail-astro-client-guide-kit';
 // Manifests before 0.3.0 don't list their files; these are what those versions shipped.
 const KIT_FILES = ['kit', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'CHANGELOG.md'];
 const TEMPLATE_FILES = ['.github/workflows/test.yml', '.gitignore', '.node-version', 'astro.config.mjs', 'public/_headers', 'src/content.config.ts', 'src/styles/custom.css', 'tsconfig.json', 'wrangler.jsonc'];

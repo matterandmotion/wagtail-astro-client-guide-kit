@@ -91,7 +91,7 @@ export async function probe(url, { fetchImpl = fetch, tries = 3, wait = 5_000 } 
   let last;
   for (let i = 1; i <= tries; i++) {
     try {
-      const res = await fetchImpl(url, { redirect: 'manual', headers: { 'user-agent': 'emdash-client-guide-kit verify' } });
+      const res = await fetchImpl(url, { redirect: 'manual', headers: { 'user-agent': 'wagtail-astro-client-guide-kit verify' } });
       last = classify(res.status, res.headers.get('location'), url);
       if (last.verdict !== 'unknown') return last;
     } catch (err) {
