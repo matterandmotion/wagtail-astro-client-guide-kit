@@ -4,6 +4,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fieldTable } from './discover.mjs';
 
 /** Where the components an article may use come from. */
 export const COMPONENT_SOURCES = {
@@ -72,6 +73,89 @@ export function unquotedColons(text) {
   return out;
 }
 
+/** A JSX attribute value the kit can read without running it: a string, true/false, a number or a list of strings. */
+function literal(source) {
+  const expr = source.trim();
+  if (/^(['"])(?:(?!\1).)*\1$/s.test(expr)) return expr.slice(1, -1);
+  if (expr === 'true' || expr === 'false') return expr === 'true';
+  if (/^-?\d+(\.\d+)?$/.test(expr)) return Number(expr);
+  if (/^\[\s*((['"])[^'"]*\2\s*,?\s*)*\]$/.test(expr)) return [...expr.matchAll(/(['"])([^'"]*)\1/g)].map((m) => m[2]);
+  return undefined;
+}
+
+/**
+ * Every <Fields …> tag of an article, with the props the kit can read: [{ line, props, dynamic }].
+ * `dynamic` names the props whose values are expressions the kit can't read.
+ */
+export function fieldsTags(text) {
+  const body = prose(text);
+  const tags = [];
+  for (const match of body.matchAll(/<Fields(?=[\s/>])/g)) {
+    const line = body.slice(0, match.index).split('\n').length;
+    const props = {};
+    const dynamic = [];
+    let i = match.index + match[0].length;
+    while (i < body.length) {
+      while (/\s/.test(body[i])) i++;
+      if (body[i] === '/' || body[i] === '>' || i >= body.length) break;
+      const name = /^[A-Za-z_][\w-]*/.exec(body.slice(i))?.[0];
+      if (!name) break;
+      i += name.length;
+      if (body[i] !== '=') {
+        props[name] = true;
+        continue;
+      }
+      i++;
+      let value;
+      if (body[i] === '"' || body[i] === "'") {
+        const end = body.indexOf(body[i], i + 1);
+        value = body.slice(i + 1, end);
+        i = end + 1;
+      } else if (body[i] === '{') {
+        let depth = 0;
+        let quote = null;
+        const start = i;
+        for (; i < body.length; i++) {
+          const c = body[i];
+          if (quote) {
+            if (c === quote && body[i - 1] !== '\\') quote = null;
+          } else if (c === '"' || c === "'" || c === '`') quote = c;
+          else if (c === '{') depth++;
+          else if (c === '}' && --depth === 0) break;
+        }
+        value = literal(body.slice(start + 1, i));
+        i++;
+        if (value === undefined) {
+          dynamic.push(name);
+          continue;
+        }
+      } else break;
+      props[name] = value;
+    }
+    tags.push({ line, props, dynamic });
+  }
+  return tags;
+}
+
+/**
+ * <Fields> tables that would stop the build, as [{ line, message }]: unknown props, or a page
+ * type, snippet, setting, block, tab, group or field the model doesn't have.
+ */
+export function fieldsProblems(text, model) {
+  const out = [];
+  for (const { line, props, dynamic } of fieldsTags(text)) {
+    // values the kit can't read (notes, mostly) are left out, and checked by the build; when
+    // they decide which fields the table shows, the whole table is
+    if (dynamic.some((name) => ['pageType', 'snippet', 'setting', 'block', 'tab', 'group', 'rows', 'from', 'to'].includes(name))) continue;
+    try {
+      fieldTable(model, props);
+    } catch (err) {
+      out.push({ line, message: err.message });
+    }
+  }
+  return out;
+}
+
 /** Every .mdx article under `dir`, relative to `root`. */
 export function mdxArticles(dir, root) {
   const out = [];
@@ -89,8 +173,8 @@ export function mdxArticles(dir, root) {
   return out.sort();
 }
 
-/** Problems in the articles' source, as lines for `kit check`. */
-export function articleProblems(root) {
+/** Problems in the articles' source, as lines for `kit check`. `model` (model.json) adds the <Fields> checks. */
+export function articleProblems(root, model) {
   const problems = [];
   for (const rel of mdxArticles(join(root, 'src', 'content', 'docs'), root)) {
     const text = readFileSync(join(root, rel), 'utf8');
@@ -100,6 +184,7 @@ export function articleProblems(root) {
     for (const { name, line, fix } of componentsWithoutImport(text)) {
       problems.push(`${rel}:${line} uses <${name}> without importing it${fix ? `. Add near the top, after the frontmatter: ${fix}` : ''}`);
     }
+    if (model) for (const { line, message } of fieldsProblems(text, model)) problems.push(`${rel}:${line} <Fields>: ${message}`);
   }
   return problems;
 }

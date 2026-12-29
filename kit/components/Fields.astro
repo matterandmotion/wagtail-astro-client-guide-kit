@@ -1,102 +1,104 @@
 ---
 /**
  * A table of fields, with their labels exactly as the admin shows them (from
- * src/data/site/model.json, written by `npm run discover`).
+ * src/data/site/model.json, written by `npm run discover`). Names are the fields' names in
+ * model.json, not their labels.
  *
- *   <Fields collection="projects" />                                  every field
- *   <Fields collection="projects" only={['title', 'description']} />  these, in this order
- *   <Fields collection="homepage" from="company" to="website" />      a run of fields
- *   <Fields collection="projects" skip={['internal_note']} />         all but these
- *   <Fields collection="projects" rows="gallery" />                   the fields of each row of a list
- *   <Fields block="faq_item" />                                       the fields of a block type
- *   <Fields collection="projects" notes={{ title: 'Shown in the header.' }} />   add your own notes
+ *   <Fields pageType="pages.ArticlePage" />                         every field, tab by tab
+ *   <Fields pageType="pages.ArticlePage" tab="Content" />           one tab
+ *   <Fields pageType="pages.HomePage" group="Hero" />               one panel of fields
+ *   <Fields pageType="*" tab="Promote" />                           the fields every page type
+ *                                                                   shares, once for them all
+ *   <Fields snippet="pages.Person" />                               a snippet
+ *   <Fields setting="site_settings.TrackingSettings" />             a setting
+ *   <Fields block="call_to_action" />                               a block's fields
+ *   <Fields pageType="pages.FormPage" rows="form_fields" />         the fields of each row (or
+ *                                                                   the parts of a group field)
+ *   <Fields … only={['title', 'date']} />                           these, in this order
+ *   <Fields … from="date" to="excerpt" />                           a run of fields
+ *   <Fields … skip={['canonical_url']} />                           all but these
+ *   <Fields … notes={{ excerpt: 'Shown on the home page too.' }} />  your own notes, first in
+ *                                                                   the Notes column (HTML allowed)
+ *   <Fields … help={false} />                                       without the admin's help texts
  *
- * A Language column appears when the site has more than one language: it says whether a field
- * is shared by all languages or filled in for each one. Unknown collections, fields or blocks
- * stop the build, so the guide can't drift from the admin.
+ * Unknown page types, snippets, settings, blocks, tabs, groups or fields stop the build, so the
+ * guide can't drift from the admin. Each table carries the coverage id of what it shows
+ * (data-item), which `npm run check` uses to see that every field is in a table.
  */
-import { kindWords } from '../lib/field-kinds.mjs';
+import { fieldTable } from '../lib/discover.mjs';
+import { featureWords, kindWords } from '../lib/field-kinds.mjs';
 
 type Field = {
-  slug: string;
+  name: string;
   label: string;
   kind: string;
-  required: boolean;
-  translatable?: boolean;
-  integer?: boolean;
-  multiple?: boolean;
+  required?: boolean;
+  helpText?: string;
+  maxLength?: number;
   options?: { value: string; label: string }[];
+  multiple?: boolean;
+  target?: string | string[];
+  blockTypes?: string[];
   minItems?: number;
   maxItems?: number;
   fields?: Field[];
-  blockTypes?: string[];
-  target?: string;
-  darkVariant?: boolean;
+  features?: string[];
+  group?: string;
+  tab?: string | null;
+  default?: string | number | boolean;
+  permission?: string;
+  readOnly?: boolean;
 };
 
 interface Props {
-  collection?: string;
+  pageType?: string;
+  snippet?: string;
+  setting?: string;
   block?: string;
-  /** show the fields of each row of this list field instead */
+  /** only this tab (its heading, as the admin shows it) */
+  tab?: string;
+  /** only the fields of this panel (its heading) */
+  group?: string;
+  /** show the fields of each row of this field (or the parts of this group field) instead */
   rows?: string;
   only?: string[];
   from?: string;
   to?: string;
   /** fields to leave out */
   skip?: string[];
-  /** extra words per field slug, shown first in the Notes column (HTML allowed) */
+  /** extra words per field name, shown first in the Notes column (HTML allowed) */
   notes?: Record<string, string>;
-  /** hide the Language column */
-  noLanguage?: boolean;
+  /** show the help text the admin gives each field (default: yes) */
+  help?: boolean;
 }
 
 const data = import.meta.glob<{ default: any }>('/src/data/site/*.json', { eager: true });
 const model = data['/src/data/site/model.json']?.default;
-const profile = data['/src/data/site/profile.json']?.default;
 if (!model) throw new Error('<Fields>: src/data/site/model.json is missing. Run: npm run site, then npm run discover');
 
-const { collection, block, rows, only, from, to, skip = [], notes = {}, noLanguage = false } = Astro.props;
-const where = block ? `block ${block}` : collection;
-const source = block ? model.blockTypes?.[block] : collection ? model.collections?.[collection] : undefined;
-if (!collection && !block) throw new Error('<Fields>: give a collection or a block');
-if (!source) throw new Error(`<Fields>: no ${block ? 'block type' : 'collection'} "${block ?? collection}" in model.json`);
+const { notes = {}, help = true, group, rows } = Astro.props;
+let table: { item: string; rows: string | null; fields: Field[] };
+try {
+  table = fieldTable(model, Astro.props);
+} catch (err) {
+  throw new Error(`<Fields>: ${(err as Error).message}`);
+}
+const { item, fields } = table;
 
-let parentShared: boolean | undefined;
-let fields: Field[] = source.fields;
-if (rows) {
-  const list = fields.find((f) => f.slug === rows);
-  if (!list?.fields) throw new Error(`<Fields>: "${rows}" is not a list field of ${where}`);
-  parentShared = list.translatable === false;
-  fields = list.fields;
-}
-if (only) {
-  fields = only.map((s) => {
-    const f = fields.find((x) => x.slug === s);
-    if (!f) throw new Error(`<Fields>: no field "${s}" in ${where}${rows ? `.${rows}` : ''}`);
-    return f;
-  });
-}
-if (from || to) {
-  const a = from ? fields.findIndex((f) => f.slug === from) : 0;
-  const b = to ? fields.findIndex((f) => f.slug === to) : fields.length - 1;
-  if (a < 0 || b < 0) throw new Error(`<Fields>: "${a < 0 ? from : to}" is not a field of ${where}`);
-  fields = fields.slice(a, b + 1);
-}
-for (const s of skip) if (!fields.some((f) => f.slug === s)) throw new Error(`<Fields>: skip names "${s}", which this table doesn't show`);
-fields = fields.filter((f) => !skip.includes(f.slug));
-for (const slug of Object.keys(notes)) {
-  if (!fields.some((f) => f.slug === slug)) throw new Error(`<Fields>: a note for "${slug}", which this table doesn't show`);
-}
+// a heading row whenever the tab or the panel changes, unless the table shows only one panel
+const tabs = new Set(fields.map((f) => f.tab ?? null));
+const section = (f: Field) => (group || rows ? '' : [tabs.size > 1 && f.tab ? `${f.tab} tab` : null, f.group].filter(Boolean).join(' › '));
+const rowsOut = fields.map((f, i) => ({ f, heading: section(f) !== (i ? section(fields[i - 1]) : '') ? section(f) : null }));
 
-const multilingual = (profile?.languages?.all?.length ?? 1) > 1;
-const showLanguage = multilingual && !noLanguage && !block;
+const label = (collection: string, key: string, plural = false) => {
+  const entry = model[collection]?.[key];
+  return (plural ? entry?.menuLabel ?? entry?.labelPlural : entry?.label) ?? key;
+};
 
-function language(f: Field) {
-  const shared = parentShared ?? f.translatable === false;
-  return shared ? 'Shared' : 'Per language';
-}
+/** Text ending in a full stop, unless it already ends in one (or another mark), inside quotes too. */
+const sentence = (text: string) => (/[.!?:]["”']?$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
-/** The extra detail worth showing: choices, rows, limits, links. */
+/** The extra detail worth showing: choices, rows, limits, what a chooser picks, blocks. */
 function detail(f: Field) {
   const bits: string[] = [];
   if (f.options?.length) {
@@ -104,40 +106,64 @@ function detail(f: Field) {
     const separator = labels.some((l) => l.includes(',')) ? '; ' : ', ';
     bits.push(labels.length <= 12 ? `Choices: ${labels.join(separator)}.` : `${labels.length} choices, from ${labels[0]} to ${labels.at(-1)}.`);
   }
-  if (f.fields?.length) bits.push(`Each row: ${f.fields.map((s) => s.label).join(', ')}.`);
-  if (f.maxItems !== undefined && f.minItems) bits.push(`${f.minItems} to ${f.maxItems} ${f.kind === 'repeater' ? 'rows' : 'items'}.`);
-  else if (f.maxItems !== undefined) bits.push(`At most ${f.maxItems} ${f.kind === 'repeater' ? 'rows' : 'items'}.`);
-  else if (f.minItems) bits.push(`At least ${f.minItems} ${f.kind === 'repeater' ? 'rows' : 'items'}.`);
-  if (f.target) bits.push(`Links to ${model.collections[f.target]?.label ?? f.target}.`);
+  if (f.fields?.length) bits.push(`${f.kind === 'rows' ? 'Each row' : 'Its parts'}: ${f.fields.map((s) => s.label).join(', ')}.`);
+  const unit = f.kind === 'rows' ? 'rows' : 'blocks';
+  if (f.maxItems !== undefined && f.minItems) bits.push(`${f.minItems} to ${f.maxItems} ${unit}.`);
+  else if (f.maxItems !== undefined) bits.push(`At most ${f.maxItems} ${unit}.`);
+  else if (f.minItems) bits.push(`At least ${f.minItems} ${f.minItems === 1 ? unit.slice(0, -1) : unit}.`);
+  if (f.maxLength && f.maxLength < 255) bits.push(`Up to ${f.maxLength} characters.`);
+  const targets = Array.isArray(f.target) ? f.target : f.target ? [f.target] : [];
+  if (f.kind === 'page') {
+    bits.push(!targets.length || targets.includes('wagtailcore.Page') ? 'Any page.' : `Only ${targets.map((t) => label('pageTypes', t, true)).join(', ')}.`);
+  } else if (f.kind === 'snippet' || (f.kind === 'choice' && targets.length)) {
+    bits.push(`Chosen from ${targets.map((t) => label('snippets', t, true)).join(', ')}.`);
+  }
   if (f.blockTypes?.length) bits.push(`Blocks: ${f.blockTypes.map((b) => model.blockTypes?.[b]?.label ?? b).join(', ')}.`);
-  if (f.darkVariant) bits.push(f.kind === 'portableText' ? 'Its images can have a dark mode variant: a second image for dark mode.' : 'Can have a dark mode variant: a second image for dark mode.');
+  if (f.features?.length) bits.push(`Formatting: ${featureWords(f.features).join(', ')}.`);
+  if (f.default === true) bits.push('Ticked to start with.');
+  else if (f.default !== undefined && f.default !== false) bits.push(sentence(`Starts as ${f.options?.find((o) => o.value === String(f.default))?.label ?? `"${f.default}"`}`));
+  if (f.readOnly) bits.push("Shown here, but can't be changed here.");
+  if (f.permission) bits.push(`Only for people with the "${f.permission}" permission.`);
   return bits.join(' ');
 }
 ---
 
-<table class="kit-fields" data-collection={collection} data-block={block} data-rows={rows}>
+<table class="kit-fields" data-item={item} data-rows={rows}>
   <thead>
     <tr>
       <th>Field in the admin</th>
       <th>Kind</th>
-      {showLanguage && <th>Language</th>}
       <th>Notes</th>
     </tr>
   </thead>
   <tbody>
     {
-      fields.map((f) => (
-        <tr data-field={f.slug}>
-          <td>{f.label}</td>
-          <td>{kindWords(f)}</td>
-          {showLanguage && <td>{language(f)}</td>}
-          <td>
-            {f.required && <strong>Required. </strong>}
-            {notes[f.slug] && <Fragment set:html={`${notes[f.slug]} `} />}
-            {detail(f)}
-          </td>
-        </tr>
+      rowsOut.map(({ f, heading }) => (
+        <>
+          {heading && (
+            <tr class="kit-fields-section">
+              <th colspan="3">{heading}</th>
+            </tr>
+          )}
+          <tr data-field={f.name}>
+            <td>{f.label}</td>
+            <td>{kindWords(f)}</td>
+            <td>
+              {f.required && <strong>Required. </strong>}
+              {notes[f.name] && <Fragment set:html={`${notes[f.name]} `} />}
+              {help && f.helpText && <em class="kit-fields-help">{sentence(f.helpText)} </em>}
+              {detail(f)}
+            </td>
+          </tr>
+        </>
       ))
     }
   </tbody>
 </table>
+
+<style is:global>
+  .kit-fields .kit-fields-section th {
+    font-weight: 600;
+    background: var(--sl-color-gray-6);
+  }
+</style>

@@ -1,50 +1,103 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parsePage, privacyProblems, resolveLink } from '../lib/built-site.mjs';
-import { applies, checkCoverage, compareVersions, fieldsNotShown, requiredItems, syncCoverage } from '../lib/coverage.mjs';
+import { applies, checkCoverage, compareVersions, fieldsNotShown, requiredItems, screenId, syncCoverage, unverifiedVersions, usesFieldKind } from '../lib/coverage.mjs';
+import { hasChange, loadChecklist } from '../commands/coverage.mjs';
 
+const field = (name, extra = {}) => ({ name, label: name, kind: 'text', required: false, ...extra });
 const model = {
-  collections: {
-    projects: { label: 'Projects', supports: ['drafts', 'revisions'], fields: [{ slug: 'title' }, { slug: 'internal' }] },
-    hidden: { label: 'Hidden', hidden: true, supports: [], fields: [] },
+  pageTypes: {
+    'pages.HomePage': {
+      label: 'Home page', form: false,
+      tabs: [
+        { heading: 'Content', fields: [field('title'), field('hero', { kind: 'image' })] },
+        { heading: 'Promote', fields: [field('slug', { kind: 'slug' })] },
+      ],
+    },
+    'pages.FormPage': {
+      label: 'Form page', form: true,
+      tabs: [
+        { heading: 'Content', fields: [field('title'), field('form_fields', { kind: 'rows', fields: [field('choices', { kind: 'textarea' })] })] },
+        { heading: 'Promote', fields: [field('slug', { kind: 'slug' })] },
+      ],
+    },
   },
-  blockTypes: { faq: { label: 'FAQ', fields: [{ slug: 'q' }] } },
+  snippets: { 'pages.Person': { label: 'Person', labelPlural: 'People', tabs: [{ heading: null, fields: [field('name')] }] } },
+  settings: { 'site_settings.FooterSettings': { label: 'Footer', tabs: [{ heading: null, fields: [field('text', { kind: 'richText' })] }] } },
+  blockTypes: { heading: { label: 'Heading', kind: 'struct', fields: [field('level', { kind: 'choice' })] } },
 };
 const profile = {
-  emdash: '1.6.0', siteCommit: 'abc', authMode: 'passkey', languages: { all: ['de', 'en'] }, hiddenAdminAreas: ['menus'],
-  plugins: [{ id: 'layout', adminPages: [{ path: '/', label: 'Layout' }] }],
-  taxonomies: [{ name: 'category', label: 'Categories', collections: ['projects'] }, { name: 'tag', label: 'Tags', collections: [] }],
-  menus: [], widgetAreas: [],
+  wagtail: '7.4.5', starter: '0.2.2', siteCommit: 'abc', languages: null, staging: true, redirects: 0,
+  features: { forms: true, redirects: true, searchPromotions: false, workflows: true, comments: false, documents: true },
+  richTextFeatures: ['bold', 'document-link'],
+  starterScreens: ['Deployments', 'Site status', 'Footer', 'Form submissions to review'],
 };
+const site = { model, profile };
 
 test('compares versions', () => {
-  assert.equal(compareVersions('1.6.0', '1.5.9'), 1);
-  assert.equal(compareVersions('1.10.0', '1.9.0'), 1);
-  assert.equal(compareVersions('1.6', '1.6.0'), 0);
+  assert.equal(compareVersions('7.4.5', '7.4.4'), 1);
+  assert.equal(compareVersions('7.10.0', '7.9.0'), 1);
+  assert.equal(compareVersions('7.4', '7.4.0'), 0);
+  assert.equal(compareVersions('7.4rc1', '7.4'), 0);
   assert.equal(compareVersions('1.5.0-beta.1', '1.5.0'), 0);
 });
 
 test('checklist conditions follow the site', () => {
-  const site = { model, profile };
-  assert.equal(applies({ appliesIf: { multilingual: true } }, site), true);
-  assert.equal(applies({ appliesIf: { adminArea: 'menus' } }, site), false, 'menus are hidden');
-  assert.equal(applies({ appliesIf: { collectionSupports: 'revisions' } }, site), true);
-  assert.equal(applies({ appliesIf: { collectionSupports: 'seo' } }, site), false);
-  assert.equal(applies({ appliesIf: { has: 'taxonomies' } }, site), true);
-  assert.equal(applies({ appliesIf: { fieldKind: 'image' } }, { model: { collections: { a: { fields: [{ kind: 'repeater', fields: [{ kind: 'image' }] }] } } }, profile }), true, 'kinds inside list rows count');
-  assert.equal(applies({ appliesIf: { fieldKind: 'portableText' } }, site), false);
-  assert.equal(applies({ appliesIf: { adminLanguageChoice: true } }, site), true, 'no admin.locales: every language');
-  assert.equal(applies({ appliesIf: { adminLanguageChoice: true } }, { model, profile: { ...profile, adminLanguages: ['en'] } }), false);
-  assert.equal(applies({ since: '1.7.0' }, site), false, 'newer than the site');
-  assert.equal(applies({ until: '1.6.0' }, site), false, 'gone in this version');
-  assert.throws(() => applies({ id: 'x', appliesIf: { nonsense: 1 } }, site), /unknown appliesIf/);
+  assert.equal(applies({ appliesIf: { multilingual: false } }, site), true);
+  assert.equal(applies({ appliesIf: { multilingual: true } }, { model, profile: { ...profile, languages: { default: 'en', all: ['en', 'bn'] } } }), true);
+  assert.equal(applies({ appliesIf: { feature: 'workflows' } }, site), true);
+  assert.equal(applies({ appliesIf: { feature: 'comments' } }, site), false);
+  assert.throws(() => applies({ id: 'x', appliesIf: { feature: 'nonsense' } }, site), /unknown feature "nonsense"/);
+  for (const [what, expected] of Object.entries({ snippets: true, settings: true, formPages: true, blockTypes: true, redirects: false, documents: true })) {
+    assert.equal(applies({ appliesIf: { has: what } }, site), expected, `has: ${what}`);
+  }
+  assert.equal(applies({ appliesIf: { has: 'documents' } }, { model, profile: { ...profile, richTextFeatures: ['bold'] } }), false, 'nothing links to documents');
+  assert.throws(() => applies({ id: 'x', appliesIf: { has: 'menus' } }, site), /unknown "has": menus/);
+  assert.equal(applies({ appliesIf: { fieldKind: 'textarea' } }, site), true, 'kinds inside rows count');
+  assert.equal(applies({ appliesIf: { fieldKind: 'choice' } }, site), true, 'kinds inside blocks count');
+  assert.equal(applies({ appliesIf: { fieldKind: 'tags' } }, site), false);
+  assert.equal(applies({ appliesIf: { starterScreen: 'Site status' } }, site), true);
+  assert.equal(applies({ appliesIf: { starterScreen: 'Go-live checklist' } }, site), false);
+  assert.equal(applies({ appliesIf: { staging: true } }, site), true);
+  assert.equal(applies({ appliesIf: { staging: false } }, site), false);
+  assert.equal(applies({ appliesIf: { staging: true, feature: 'comments' } }, site), false, 'every condition must hold');
+  assert.equal(applies({ since: '7.5.0' }, site), false, 'newer than the site');
+  assert.equal(applies({ since: '7.4.0' }, site), true);
+  assert.equal(applies({ until: '7.4.0' }, site), false, 'gone in this version');
+  assert.throws(() => applies({ id: 'x', appliesIf: { adminArea: 'menus' } }, site), /unknown appliesIf/);
+});
+
+test('kinds anywhere in the model', () => {
+  assert.equal(usesFieldKind(model, 'image'), true);
+  assert.equal(usesFieldKind(model, 'struct'), true, 'a block type itself');
+  assert.equal(usesFieldKind(model, 'embed'), false);
 });
 
 test("required items: checklist items that apply, then the site's own parts", () => {
-  const checklist = { items: [{ id: 'translations', title: 'T', appliesIf: { multilingual: true } }, { id: 'menus', title: 'M', appliesIf: { adminArea: 'menus' } }] };
-  const ids = requiredItems({ checklist, model, profile }).map((i) => i.id);
-  assert.deepEqual(ids, ['translations', 'collection:projects', 'block:faq', 'plugin-page:layout', 'taxonomy:category']);
+  const checklist = {
+    items: [
+      { id: 'workflows', title: 'W', appliesIf: { feature: 'workflows' } },
+      { id: 'comments', title: 'C', appliesIf: { feature: 'comments' } },
+      { id: 'deployments', title: 'D', area: 'Starter', appliesIf: { starterScreen: 'Deployments' } },
+    ],
+  };
+  const items = requiredItems({ checklist, model, profile });
+  assert.deepEqual(items.map((i) => i.id), [
+    'workflows',
+    'deployments',
+    'page:pages.HomePage',
+    'page:pages.FormPage',
+    'snippet:pages.Person',
+    'setting:site_settings.FooterSettings',
+    'block:heading',
+    // Deployments has a checklist item and Footer is a setting: neither becomes a screen item
+    'screen:site-status',
+    'screen:form-submissions-to-review',
+  ]);
+  assert.equal(items[0].area, 'Wagtail', 'the default area');
+  assert.equal(items[1].area, 'Starter');
+  assert.equal(screenId('Tracking & consent'), 'tracking-and-consent');
 });
 
 test('syncs and checks coverage', () => {
@@ -63,10 +116,36 @@ test('syncs and checks coverage', () => {
   assert.ok(warnings.some((w) => w.startsWith('old:')));
 });
 
-test('fields of documented collections must be shown or excused', () => {
-  const coverage = { items: { 'collection:projects': { status: 'documented' }, 'block:faq': { status: 'not-applicable' } }, fields: { 'projects.internal': 'never shown on the site' } };
-  assert.deepEqual(fieldsNotShown({ model, coverage, shown: new Set() }), ['projects.title']);
-  assert.deepEqual(fieldsNotShown({ model, coverage, shown: new Set(['projects.title']) }), []);
+test('fields of documented parts must be shown or excused', () => {
+  const coverage = {
+    items: { 'page:pages.HomePage': { status: 'documented' }, 'page:pages.FormPage': { status: 'not-applicable' }, 'block:heading': { status: 'documented' }, 'setting:site_settings.FooterSettings': { status: 'documented' } },
+    fields: { 'page:pages.HomePage.hero': 'never shown on the site' },
+  };
+  assert.deepEqual(fieldsNotShown({ model, coverage, shown: new Set() }), ['page:pages.HomePage.title', 'page:pages.HomePage.slug', 'setting:site_settings.FooterSettings.text', 'block:heading.level']);
+  const shown = new Set(['page:pages.HomePage.title', 'page:*.slug', 'setting:site_settings.FooterSettings.text', 'block:heading.level']);
+  assert.deepEqual(fieldsNotShown({ model, coverage, shown }), [], 'a field every page type shares counts once shown for all of them');
+  assert.deepEqual(fieldsNotShown({ model, coverage: { ...coverage, fields: { ...coverage.fields, 'page:*.slug': 'the Promote article covers it' } }, shown: new Set([...shown].filter((s) => s !== 'page:*.slug')) }), [], 'or once excused for all of them');
+  assert.deepEqual(fieldsNotShown({ model, coverage, shown: new Set([...shown, 'page:*.hero'].filter((s) => s !== 'page:pages.HomePage.title')) }), ['page:pages.HomePage.title']);
+});
+
+test('a change in the checklist is on the site by Wagtail version, or by starter version', () => {
+  assert.equal(hasChange({ version: '7.4.0' }, profile), true);
+  assert.equal(hasChange({ version: '7.5.0' }, profile), false);
+  assert.equal(hasChange({ starter: '0.2.0' }, profile), true);
+  assert.equal(hasChange({ starter: '0.3.0' }, profile), false);
+  assert.equal(hasChange({ starter: '0.1.0' }, { ...profile, starter: null }), false);
+});
+
+test("notes versions the kit's checklist wasn't checked against, by major and minor version", () => {
+  const verified = { wagtail: ['7.4.5'], starter: ['0.2.2'], wagtailHeadlessSeo: ['0.1.0'] };
+  assert.deepEqual(unverifiedVersions(verified, { ...profile, wagtail: '7.4.6', packages: { 'wagtail-headless-seo': '0.1.3' } }), [], 'patch releases are fine');
+  assert.deepEqual(unverifiedVersions(verified, { ...profile, wagtail: '7.5.0', starter: '0.3.0', packages: { 'wagtail-headless-seo': '0.2.0' } }), [
+    "the kit's checklist was checked against Wagtail 7.4.5; this site has 7.5.0",
+    "the kit's checklist was checked against starter 0.2.2; this site has 0.3.0",
+    "the kit's checklist was checked against wagtail-headless-seo 0.1.0; this site has 0.2.0",
+  ]);
+  assert.deepEqual(unverifiedVersions(verified, { ...profile, starter: null }), [], 'not a starter site: nothing to say');
+  assert.ok(Array.isArray(loadChecklist().verified.wagtail), "the kit's own checklist says what it was checked against");
 });
 
 test('reads field tables, screenshots, anchors and text from a built page', () => {
@@ -91,22 +170,22 @@ test('reads field tables, screenshots, anchors and text from a built page', () =
   assert.ok(problems.some((p) => p.includes('office@client.de')));
   assert.ok(!problems.some((p) => p.includes('jane@example.com')), 'example.com is always fine');
   assert.ok(!problems.some((p) => p.includes('secret@client.de')), 'script contents are not page text');
-  assert.ok(problems.some((p) => p.includes('EmDash API token')));
   assert.ok(problems.some((p) => p.includes('local address')));
   assert.ok(!privacyProblems(pages, ['office@client.de']).some((p) => p.includes('office@client.de')));
 });
 
-test("the kit's checklist is well formed", () => {
-  const list = JSON.parse(readFileSync(new URL('../checklist/emdash-admin.json', import.meta.url), 'utf8'));
+// kit/checklist/wagtail-admin.json is written separately; check it once it's there
+const CHECKLIST = new URL('../checklist/wagtail-admin.json', import.meta.url);
+test("the kit's checklist is well formed", { skip: !existsSync(CHECKLIST) && 'no kit/checklist/wagtail-admin.json yet' }, () => {
+  const list = JSON.parse(readFileSync(CHECKLIST, 'utf8'));
   const ids = new Set();
+  const fullProfile = { ...profile, features: { forms: true, redirects: true, searchPromotions: true, workflows: true, comments: true, scheduledPublishing: true, locking: true, collections: true, documents: true, headless: true, seo: true } };
   for (const item of list.items) {
     assert.match(item.id, /^[a-z0-9-]+$/, item.id);
     assert.ok(!ids.has(item.id), `duplicate ${item.id}`);
     ids.add(item.id);
     assert.ok(item.title && item.area && Array.isArray(item.cover) && item.cover.length, item.id);
-    for (const c of item.changes ?? []) assert.match(c.version, /^\d+\.\d+\.\d+$/, `${item.id}: ${c.version}`);
-    const versions = (item.changes ?? []).map((c) => c.version);
-    assert.deepEqual(versions, [...versions].sort((a, b) => compareVersions(b, a)), `${item.id}: changes newest first`);
-    assert.doesNotThrow(() => applies(item, { model, profile }), item.id);
+    for (const c of item.changes ?? []) assert.match(c.version ?? c.starter, /^\d+\.\d+(\.\d+)?$/, `${item.id}: ${c.version ?? c.starter}`);
+    assert.doesNotThrow(() => applies(item, { model, profile: fullProfile }), item.id);
   }
 });

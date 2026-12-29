@@ -5,46 +5,56 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { KitError, ROOT } from '../lib/config.mjs';
-import { compareVersions, requiredItems, syncCoverage } from '../lib/coverage.mjs';
+import { compareVersions, requiredItems, syncCoverage, unverifiedVersions } from '../lib/coverage.mjs';
 
 export const summary = 'Add what the guide must cover to coverage.json, and list what is left.';
 export const usage = `Usage: npm run coverage [-- --details] [--all]
 
 Works out what this guide must account for:
-- the items of the kit's EmDash checklist (kit/checklist/) that apply to this site
-  (its languages, hidden admin areas, sign-in, what its collections support…);
-- the site's own parts, from npm run discover: each collection, block type, plugin admin
-  page, taxonomy, menu and widget area.
+- the items of the kit's checklist (kit/checklist/) that apply to this site: the parts of the
+  Wagtail admin and of the starter it uses (its languages, what's switched on, its screens,
+  staging or live…);
+- the site's own parts, from npm run discover: each page type, snippet, setting and block, and
+  each admin screen of the starter or the site that no checklist item covers.
 
 Adds each missing one to coverage.json as "todo", lists any that no longer apply, and prints
 what's still to do. For each item, set:
   "status": "documented", "where": "/page/#anchor"           it's covered there
   "status": "not-applicable", "reason": "…"                   it doesn't apply to this site
   "status": "deferred", "reason": "…"                         left for later (check warns)
-Fields deliberately left out of the field tables go under "fields": { "collection.field": "why" }.
+Fields deliberately left out of the field tables go under "fields", by item id and field name:
+  "fields": { "page:pages.ArticlePage.excerpt": "why", "page:*.show_in_menus": "why" }
+("page:*" stands for every page type, for the fields they all share.)
 
 --details  for each item still to do, also print what an article about it should cover, the
-           EmDash docs page, and what changed in which EmDash version (marking the changes
-           this site's version has)
---all      list every item, not only those still to do (with --details: after an EmDash
-           update, to recheck the articles that are already written)`;
+           Wagtail docs page, and what changed in which Wagtail (or starter) version, marking
+           the changes this site's version has
+--all      list every item, not only those still to do (with --details: after a Wagtail or
+           starter update, to recheck the articles that are already written)`;
 
 export const FILE = join(ROOT, 'coverage.json');
 
-/** The kit's checklists, merged. */
+/**
+ * The kit's checklists, merged: their items, and the versions they were checked against
+ * ({ wagtail, starter, wagtailHeadlessSeo }, each a list).
+ */
 export function loadChecklist() {
   const dir = join(ROOT, 'kit', 'checklist');
   const items = [];
+  const verified = {};
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
     const list = JSON.parse(readFileSync(join(dir, file), 'utf8'));
     items.push(...list.items);
+    for (const [key, versions] of Object.entries(list.verifiedAgainst ?? {})) {
+      verified[key] = [...new Set([...(verified[key] ?? []), ...(Array.isArray(versions) ? versions : [versions])])];
+    }
   }
   const ids = new Set();
   for (const item of items) {
     if (ids.has(item.id)) throw new KitError(`The kit's checklist has two items "${item.id}".`);
     ids.add(item.id);
   }
-  return { items };
+  return { items, verified };
 }
 
 /** The discovered model and profile; throws when discovery hasn't run. */
@@ -56,6 +66,12 @@ export function loadDiscovery() {
     return JSON.parse(readFileSync(file, 'utf8'));
   };
   return { model: read('model.json'), profile: read('profile.json') };
+}
+
+/** Whether this site has a change: by its Wagtail version, or its starter version for starter changes. */
+export function hasChange(change, profile) {
+  if (change.starter) return Boolean(profile.starter) && compareVersions(profile.starter, change.starter) >= 0;
+  return Boolean(profile.wagtail) && compareVersions(profile.wagtail, change.version) >= 0;
 }
 
 export async function run(args = []) {
@@ -73,7 +89,9 @@ export async function run(args = []) {
     const status = coverage.items[item.id].status;
     counts[status] = (counts[status] ?? 0) + 1;
   }
-  console.log(`coverage.json: ${required.length} items for this site (EmDash ${profile.emdash}): ${Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ')}`);
+  const versions = `Wagtail ${profile.wagtail}${profile.starter ? `, starter ${profile.starter}` : ''}`;
+  console.log(`coverage.json: ${required.length} items for this site (${versions}): ${Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(', ')}`);
+  for (const note of unverifiedVersions(checklist.verified, profile)) console.log(`note: ${note}. Check what the items say in the local copy's admin (kit/playbook/07-refresh.md).`);
   if (added.length) console.log(`Added ${added.length} as todo.`);
   if (stale.length) console.log(`No longer apply (remove them): ${stale.join(', ')}`);
   const areas = [...new Set(required.map((i) => i.area))];
@@ -81,16 +99,17 @@ export async function run(args = []) {
   if (todo.length) {
     console.log(values.all ? '\nEvery item:' : '\nStill to do:');
     let area;
+    const width = Math.min(60, Math.max(...todo.map((i) => i.id.length)));
     for (const item of todo) {
       if (item.area !== area) console.log(`  ${(area = item.area)}`);
-      console.log(`    ${item.id.padEnd(34)} ${item.title}${values.all ? `  [${coverage.items[item.id].status}]` : ''}`);
+      console.log(`    ${item.id.padEnd(width)}  ${item.title}${values.all ? `  [${coverage.items[item.id].status}]` : ''}`);
       const detail = values.details && byId.get(item.id);
       if (detail) {
-        for (const c of detail.cover) console.log(`      - ${c}`);
+        for (const c of detail.cover ?? []) console.log(`      - ${c}`);
         if (detail.docs) console.log(`      docs: ${detail.docs}`);
         for (const ch of detail.changes ?? []) {
-          const has = compareVersions(profile.emdash, ch.version) >= 0;
-          console.log(`      ${has ? `${ch.version} (this site has it)` : `${ch.version} (not on this site)`}: ${ch.note}`);
+          const name = ch.starter ? `starter ${ch.starter}` : ch.version;
+          console.log(`      ${name} (${hasChange(ch, profile) ? 'this site has it' : 'not on this site'}): ${ch.note}`);
         }
       }
     }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentsWithoutImport, unquotedColons } from '../lib/articles.mjs';
+import { componentsWithoutImport, fieldsProblems, fieldsTags, unquotedColons } from '../lib/articles.mjs';
 
 test('finds components an article uses without importing them, with the import to add', () => {
   const text = `---
@@ -56,4 +56,51 @@ Body text: with a colon is fine.
     { line: 5, key: 'label' },
   ]);
   assert.deepEqual(unquotedColons('---\ntitle: Plain\ndescription: "Quoted: fine"\n---\n'), []);
+});
+
+test('reads the props of <Fields> tags it can, and names the others', () => {
+  const text = `---
+title: Articles
+---
+import Fields from '@kit/components/Fields.astro';
+
+<Fields pageType="pages.ArticlePage" tab='Content' only={['title', "date"]} help={false} />
+
+\`<Fields pageType="in.Code" />\`
+
+<Fields
+  snippet="pages.Person"
+  notes={{ name: 'Shown <em>under</em> the photo, {like this}.' }}
+  skip={skipped}
+/>
+`;
+  assert.deepEqual(fieldsTags(text), [
+    { line: 6, props: { pageType: 'pages.ArticlePage', tab: 'Content', only: ['title', 'date'], help: false }, dynamic: [] },
+    { line: 10, props: { snippet: 'pages.Person' }, dynamic: ['notes', 'skip'] },
+  ]);
+});
+
+test('names <Fields> tables that would stop the build, before building', () => {
+  const model = {
+    pageTypes: { 'pages.ArticlePage': { label: 'Article page', tabs: [{ heading: 'Content', fields: [{ name: 'title', label: 'Title', kind: 'text' }] }] } },
+    snippets: {},
+    settings: {},
+    blockTypes: {},
+  };
+  const text = `---
+title: x
+---
+<Fields pageType="pages.ArticlePage" />
+<Fields collection="projects" />
+<Fields pageType="pages.Nope" />
+<Fields pageType="pages.ArticlePage" tab="Promote" />
+<Fields pageType="pages.ArticlePage" only={['title', 'subtitle']} />
+<Fields pageType={someType} />
+`;
+  const problems = fieldsProblems(text, model);
+  assert.deepEqual(problems.map((p) => p.line), [5, 6, 7, 8], 'the dynamic one is left to the build');
+  assert.match(problems[0].message, /^unknown prop "collection": use pageType, snippet, setting or block/);
+  assert.match(problems[1].message, /^no page type "pages.Nope" in model.json \(it has: pages.ArticlePage\)/);
+  assert.match(problems[2].message, /^page:pages.ArticlePage has no tab "Promote" \(it has: Content\)/);
+  assert.match(problems[3].message, /^no field "subtitle" in page:pages.ArticlePage/);
 });

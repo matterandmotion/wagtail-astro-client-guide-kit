@@ -1,13 +1,14 @@
 /**
  * What a guide must cover, and whether it does. The kit's checklist (kit/checklist/*.json) lists
- * the parts of the EmDash admin; discovery adds the site's own parts (collections, block types,
- * plugin admin pages, taxonomies, menus, widget areas). The guide's coverage.json says, for each,
- * where it's documented or why it doesn't apply.
+ * the parts of the Wagtail admin and of the starter; discovery adds the site's own parts (page
+ * types, snippets, settings, block types, and admin screens no checklist item covers). The
+ * guide's coverage.json says, for each, where it's documented or why it doesn't apply.
  */
+import { fieldsOf, sharedPageFields } from './discover.mjs';
 
-/** -1, 0 or 1, comparing two versions like 1.6.0 (pre-release suffixes ignored). */
+/** -1, 0 or 1, comparing two versions like 7.4.5 (pre-release suffixes ignored). */
 export function compareVersions(a, b) {
-  const parts = (v) => String(v).split('-')[0].split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const parts = (v) => String(v).split(/[-+]|(?<=\d)(?=[a-z])/i)[0].split('.').map((n) => Number.parseInt(n, 10) || 0);
   const [x, y] = [parts(a), parts(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0) ? -1 : 1;
@@ -15,44 +16,55 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-const hasList = (profile, model, what) => {
-  switch (what) {
-    case 'taxonomies':
-      return (profile.taxonomies ?? []).some((t) => (t.collections ?? []).length);
-    case 'menus':
-      return (profile.menus ?? []).length > 0;
-    case 'widgetAreas':
-      return (profile.widgetAreas ?? []).length > 0;
-    case 'sections':
-      return (profile.sections ?? []).length > 0;
-    case 'blockTypes':
-      return Object.keys(model.blockTypes ?? {}).length > 0;
-    case 'plugins':
-      return (profile.plugins ?? []).length > 0;
-    case 'redirects':
-      return (profile.redirects ?? 0) > 0;
-    default:
-      throw new Error(`appliesIf: unknown "has": ${what}`);
+/**
+ * Notes when the site runs a Wagtail, starter or wagtail-headless-seo release the kit's checklist
+ * wasn't checked against (its verifiedAgainst), by major and minor version: the admin may differ
+ * from what the items say, so their wording needs checking in the local copy.
+ * @param {{ wagtail?: string[], starter?: string[], wagtailHeadlessSeo?: string[] }} verified
+ */
+export function unverifiedVersions(verified, profile) {
+  const minor = (v) => String(v).split('.').slice(0, 2).join('.');
+  const site = [
+    ['wagtail', 'Wagtail', profile.wagtail],
+    ['starter', 'starter', profile.starter],
+    ['wagtailHeadlessSeo', 'wagtail-headless-seo', profile.packages?.['wagtail-headless-seo']],
+  ];
+  const notes = [];
+  for (const [key, name, version] of site) {
+    const list = verified?.[key] ?? [];
+    if (!version || !list.length || list.some((v) => minor(v) === minor(version))) continue;
+    notes.push(`the kit's checklist was checked against ${name} ${list.join(', ')}; this site has ${version}`);
   }
-};
-
-/** True when some collection or block type has a field (or a list row field) of this kind. */
-function usesFieldKind(model, kind) {
-  const inFields = (fields = []) => fields.some((f) => f.kind === kind || inFields(f.fields));
-  return [...Object.values(model.collections ?? {}), ...Object.values(model.blockTypes ?? {})].some((c) => inFields(c.fields));
+  return notes;
 }
+
+/** True when some field of the model (in rows and groups too, and in blocks) is of this kind. */
+export function usesFieldKind(model, kind) {
+  const inFields = (fields = []) => fields.some((f) => f.kind === kind || inFields(f.fields));
+  const entries = ['pageTypes', 'snippets', 'settings'].flatMap((k) => Object.values(model?.[k] ?? {}));
+  return entries.some((e) => inFields(fieldsOf(e))) || Object.values(model?.blockTypes ?? {}).some((b) => b.kind === kind || inFields(b.fields));
+}
+
+const HAS = {
+  snippets: (model) => Object.keys(model.snippets ?? {}).length > 0,
+  settings: (model) => Object.keys(model.settings ?? {}).length > 0,
+  formPages: (model) => Object.values(model.pageTypes ?? {}).some((p) => p.form),
+  blockTypes: (model) => Object.keys(model.blockTypes ?? {}).length > 0,
+  redirects: (_model, profile) => (profile.redirects ?? 0) > 0,
+  // something links to documents: a document chooser, or rich text that links to them
+  documents: (model, profile) => profile.features?.documents !== false && (usesFieldKind(model, 'document') || (profile.richTextFeatures ?? []).includes('document-link')),
+};
 
 /**
  * Whether a checklist item applies to this site. Every condition given must hold:
  *   multilingual: true|false     more than one content language
- *   adminArea: "menus"           that admin area isn't hidden (admin.hiddenNavItems)
- *   authMode / notAuthMode       how people sign in ("passkey", or a provider)
- *   collectionSupports: "seo"    some collection supports it (drafts, revisions, scheduling, seo…)
- *   has: "taxonomies"            the site has some (taxonomies, menus, widgetAreas, sections,
- *                                blockTypes, plugins, redirects)
- *   fieldKind: "portableText"    some field (or list row field) is of that kind
- *   adminLanguageChoice: true    the admin offers more than one language to choose from
- *   marketplace, coEditing: true|false
+ *   feature: "workflows"         that feature is switched on (a key of profile.features)
+ *   has: "snippets"              the site has some: snippets, settings, formPages, blockTypes,
+ *                                redirects, documents (something links to documents)
+ *   fieldKind: "richText"        some field (in rows, groups and blocks too) is of that kind
+ *   starterScreen: "Site status" the admin menu has that screen (profile.starterScreens)
+ *   staging: true|false          the site is in staging (Settings › Site status)
+ * and, outside appliesIf, since / until: the Wagtail version the item appeared in, or is gone in.
  */
 export function applies(item, { model, profile }) {
   const conditions = item.appliesIf ?? {};
@@ -62,66 +74,63 @@ export function applies(item, { model, profile }) {
       case 'multilingual':
         ok = ((profile.languages?.all?.length ?? 1) > 1) === value;
         break;
-      case 'adminArea':
-        ok = !(profile.hiddenAdminAreas ?? []).includes(value);
-        break;
-      case 'authMode':
-        ok = profile.authMode === value;
-        break;
-      case 'notAuthMode':
-        ok = profile.authMode !== value;
-        break;
-      case 'collectionSupports':
-        ok = Object.values(model.collections ?? {}).some((c) => (c.supports ?? []).includes(value));
+      case 'feature':
+        if (!profile.features || !(value in profile.features)) throw new Error(`checklist item ${item.id}: unknown feature "${value}" (${Object.keys(profile.features ?? {}).join(', ')})`);
+        ok = profile.features[value] === true;
         break;
       case 'has':
-        ok = hasList(profile, model, value);
+        if (!HAS[value]) throw new Error(`checklist item ${item.id}: unknown "has": ${value} (${Object.keys(HAS).join(', ')})`);
+        ok = HAS[value](model, profile);
         break;
       case 'fieldKind':
         ok = usesFieldKind(model, value);
         break;
-      case 'adminLanguageChoice':
-        // the admin offers every language unless the site's config limits it (admin.locales)
-        ok = (profile.adminLanguages === null || profile.adminLanguages === undefined || profile.adminLanguages.length > 1) === value;
+      case 'starterScreen':
+        ok = (profile.starterScreens ?? []).includes(value);
         break;
-      case 'marketplace':
-      case 'coEditing':
-        ok = Boolean(profile[key]) === value;
+      case 'staging':
+        ok = (profile.staging === true) === value;
         break;
       default:
         throw new Error(`checklist item ${item.id}: unknown appliesIf condition "${key}"`);
     }
     if (!ok) return false;
   }
-  if (item.since && profile.emdash && compareVersions(profile.emdash, item.since) < 0) return false;
-  if (item.until && profile.emdash && compareVersions(profile.emdash, item.until) >= 0) return false;
+  if (item.since && profile.wagtail && compareVersions(profile.wagtail, item.since) < 0) return false;
+  if (item.until && profile.wagtail && compareVersions(profile.wagtail, item.until) >= 0) return false;
   return true;
 }
+
+/** A stable id for an admin screen's label: "Form submissions to review" → form-submissions-to-review. */
+export const screenId = (label) =>
+  String(label)
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 /** Every item the guide must account for: checklist items that apply, then the site's own parts. */
 export function requiredItems({ checklist, model, profile }) {
   const items = [];
+  const covered = new Set();
   for (const item of checklist.items) {
-    if (applies(item, { model, profile })) items.push({ id: item.id, title: item.title, area: item.area ?? 'EmDash', from: 'checklist' });
+    if (!applies(item, { model, profile })) continue;
+    items.push({ id: item.id, title: item.title, area: item.area ?? 'Wagtail', from: 'checklist' });
+    if (item.appliesIf?.starterScreen) covered.add(item.appliesIf.starterScreen);
   }
-  for (const [slug, c] of Object.entries(model.collections ?? {})) {
-    if (!c.hidden) items.push({ id: `collection:${slug}`, title: `Collection "${c.label}"`, area: 'This site', from: 'site' });
+  for (const [key, p] of Object.entries(model.pageTypes ?? {})) items.push({ id: `page:${key}`, title: `Page type "${p.label}"`, area: 'This site', from: 'site' });
+  for (const [key, s] of Object.entries(model.snippets ?? {})) items.push({ id: `snippet:${key}`, title: `Snippet "${s.labelPlural ?? s.label}"`, area: 'This site', from: 'site' });
+  const settingLabels = new Set();
+  for (const [key, s] of Object.entries(model.settings ?? {})) {
+    settingLabels.add(s.label);
+    items.push({ id: `setting:${key}`, title: `Setting "${s.label}"`, area: 'This site', from: 'site' });
   }
-  for (const [slug, b] of Object.entries(model.blockTypes ?? {})) items.push({ id: `block:${slug}`, title: `Block type "${b.label}"`, area: 'This site', from: 'site' });
-  for (const p of profile.plugins ?? []) {
-    for (const page of p.adminPages ?? []) items.push({ id: `plugin-page:${p.id}${page.path === '/' ? '' : page.path}`, title: `Admin page "${page.label}" (plugin ${p.id})`, area: 'This site', from: 'site' });
+  for (const [key, b] of Object.entries(model.blockTypes ?? {})) items.push({ id: `block:${key}`, title: `Block "${b.label}"`, area: 'This site', from: 'site' });
+  // screens of the starter or the site that no checklist item covers, and that aren't settings
+  for (const label of profile.starterScreens ?? []) {
+    if (covered.has(label) || settingLabels.has(label)) continue;
+    items.push({ id: `screen:${screenId(label)}`, title: `Admin screen "${label}"`, area: 'This site', from: 'site' });
   }
-  for (const t of profile.taxonomies ?? []) {
-    if ((t.collections ?? []).length) items.push({ id: `taxonomy:${t.name}`, title: `Taxonomy "${t.label}"`, area: 'This site', from: 'site' });
-  }
-  const seen = new Set();
-  for (const m of profile.menus ?? []) {
-    if (seen.has(`menu:${m.name}`)) continue;
-    seen.add(`menu:${m.name}`);
-    items.push({ id: `menu:${m.name}`, title: `Menu "${m.label ?? m.name}"`, area: 'This site', from: 'site' });
-  }
-  for (const w of profile.widgetAreas ?? []) items.push({ id: `widget-area:${w.name}`, title: `Widget area "${w.label ?? w.name}"`, area: 'This site', from: 'site' });
-  // the same taxonomy can be listed once per language
   const unique = new Map();
   for (const item of items) if (!unique.has(item.id)) unique.set(item.id, item);
   return [...unique.values()];
@@ -182,22 +191,30 @@ export function checkCoverage({ coverage, required, resolve }) {
 }
 
 /**
- * Fields of documented collections and block types that no <Fields> table shows and that
- * coverage.json doesn't excuse ("fields": { "collection.field": "why it's left out" }).
- * @param {Set<string>} shown "collection.field" or "block:slug.field" pairs found in the built pages
+ * Fields of documented page types, snippets, settings and block types that no <Fields> table
+ * shows and that coverage.json doesn't excuse. Ids are the item's id, a dot and the field's name:
+ * "page:pages.ArticlePage.excerpt", "block:heading.level". A field every page type shares counts
+ * as shown for all of them when a <Fields pageType="*"> table shows it ("page:*.slug"), and can be
+ * excused for all of them the same way.
+ * @param {Set<string>} shown "<item id>.<field name>" pairs found in the built pages' tables
  */
 export function fieldsNotShown({ model, coverage, shown }) {
   const items = coverage?.items ?? {};
   const excused = coverage?.fields ?? {};
+  const shared = new Set(sharedPageFields(model).map((f) => f.name));
   const missing = [];
-  const consider = (key, fields, status) => {
-    if (status !== 'documented') return;
+  const consider = (id, fields, { page = false } = {}) => {
+    if (items[id]?.status !== 'documented') return;
     for (const f of fields) {
-      const id = `${key}.${f.slug}`;
-      if (!shown.has(id) && !excused[id]) missing.push(id);
+      const key = `${id}.${f.name}`;
+      if (shown.has(key) || excused[key]) continue;
+      if (page && shared.has(f.name) && (shown.has(`page:*.${f.name}`) || excused[`page:*.${f.name}`])) continue;
+      missing.push(key);
     }
   };
-  for (const [slug, c] of Object.entries(model.collections ?? {})) consider(slug, c.fields, items[`collection:${slug}`]?.status);
-  for (const [slug, b] of Object.entries(model.blockTypes ?? {})) consider(`block:${slug}`, b.fields, items[`block:${slug}`]?.status);
+  for (const [key, p] of Object.entries(model.pageTypes ?? {})) consider(`page:${key}`, fieldsOf(p), { page: true });
+  for (const [key, s] of Object.entries(model.snippets ?? {})) consider(`snippet:${key}`, fieldsOf(s));
+  for (const [key, s] of Object.entries(model.settings ?? {})) consider(`setting:${key}`, fieldsOf(s));
+  for (const [key, b] of Object.entries(model.blockTypes ?? {})) consider(`block:${key}`, b.fields ?? []);
   return missing;
 }

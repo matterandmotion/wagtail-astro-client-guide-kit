@@ -4,25 +4,26 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadConfig, ROOT } from '../lib/config.mjs';
+import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
 import { articleProblems } from '../lib/articles.mjs';
-import { binOf } from '../lib/emdash-cli.mjs';
 import { privacyProblems, readBuiltSite, resolveLink } from '../lib/built-site.mjs';
-import { checkCoverage, fieldsNotShown, requiredItems } from '../lib/coverage.mjs';
+import { checkCoverage, fieldsNotShown, requiredItems, unverifiedVersions } from '../lib/coverage.mjs';
 import { FILE as COVERAGE, loadChecklist, loadDiscovery } from './coverage.mjs';
 
 export const summary = 'Build the guide and check coverage, fields, screenshots, links and privacy.';
 export const usage = `Usage: npm run check [-- --no-build]
 
-First reads the articles for components used without an import, which the build reports
-badly. Then builds the guide (npm run build), and checks:
+First reads the articles for mistakes the build reports badly: components used without an
+import, frontmatter YAML can't read, and <Fields> tables that name a page type, snippet,
+setting, block, tab or field the website doesn't have. Then builds the guide (npm run build),
+and checks:
   coverage     every item in coverage.json for this site is documented (on a page that
                exists) or has a reason; nothing is left "todo"   (npm run coverage)
-  fields       every field of a documented collection or block type is in a <Fields> table,
-               or listed under "fields" in coverage.json with a reason
-  screenshots  none still to take; warns about ones taken from another EmDash version or
+  fields       every field of a documented page type, snippet, setting or block is in a
+               <Fields> table, or listed under "fields" in coverage.json with a reason
+  screenshots  none still to take; warns about ones taken from another Wagtail version or
                website commit than discovery found
   links        every link inside the guide reaches a page and anchor that exist
   privacy      no email address (except guide.config.json's contact and privacy.allow), API
@@ -33,6 +34,14 @@ Exits with 1 when anything fails. --no-build checks the last build in dist/.`;
 
 const DIST = join(ROOT, 'dist');
 
+/** The guide's own Astro, from its node_modules. */
+function astroBin() {
+  const pkg = join(ROOT, 'node_modules', 'astro', 'package.json');
+  if (!existsSync(pkg)) throw new KitError("The guide's packages aren't installed. Run: npm install");
+  const { bin } = JSON.parse(readFileSync(pkg, 'utf8'));
+  return join(dirname(pkg), typeof bin === 'string' ? bin : bin.astro);
+}
+
 export async function run(args) {
   const { values } = parseArgs({ args, options: { 'no-build': { type: 'boolean' } } });
   const config = loadConfig();
@@ -40,7 +49,8 @@ export async function run(args) {
   const warnings = [];
   const report = (group, list, into) => list.forEach((line) => into.push(`${group}: ${line}`));
 
-  const sourceProblems = articleProblems(ROOT);
+  const { model, profile } = loadDiscovery();
+  const sourceProblems = articleProblems(ROOT, model);
   if (sourceProblems.length) {
     console.log(`The articles won't build:\n${sourceProblems.map((p) => `  ${p}`).join('\n')}`);
     return 1;
@@ -48,8 +58,7 @@ export async function run(args) {
 
   if (!values['no-build']) {
     console.log('Building the guide…');
-    const astro = binOf(ROOT, 'astro').file;
-    const result = spawnSync(process.execPath, [astro, 'build'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 });
+    const result = spawnSync(process.execPath, [astroBin(), 'build'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 });
     const output = `${result.stdout}\n${result.stderr}`;
     if (result.status !== 0) {
       const tail = output.split('\n').filter((l) => !/^\s+at /.test(l)).slice(-15).join('\n');
@@ -63,8 +72,9 @@ export async function run(args) {
     return 1;
   }
 
-  const { model, profile } = loadDiscovery();
-  const required = requiredItems({ checklist: loadChecklist(), model, profile });
+  const checklist = loadChecklist();
+  const required = requiredItems({ checklist, model, profile });
+  report('versions', unverifiedVersions(checklist.verified, profile), warnings);
   const coverage = existsSync(COVERAGE) ? JSON.parse(readFileSync(COVERAGE, 'utf8')) : null;
   if (!coverage) errors.push('coverage: no coverage.json yet (npm run coverage makes it)');
   else {
@@ -73,17 +83,21 @@ export async function run(args) {
     report('coverage', result.warnings, warnings);
   }
 
+  // <Fields> tables carry the coverage id of what they show (data-item); row tables don't count
   const shown = new Set();
   for (const page of pages.values()) {
     for (const t of page.tables) {
-      if (t.rows) continue;
-      const key = t.block ? `block:${t.block}` : t.collection;
-      for (const f of t.fields) shown.add(`${key}.${f}`);
+      if (t.rows || !t.item) continue;
+      for (const f of t.fields) shown.add(`${t.item}.${f}`);
     }
   }
   if (coverage) {
     const missing = fieldsNotShown({ model, coverage, shown });
-    if (missing.length) errors.push(`fields: ${missing.length} fields of documented collections are in no <Fields> table and not excused under "fields" in coverage.json: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}`);
+    if (missing.length) {
+      errors.push(
+        `fields: ${missing.length} fields of documented parts are in no <Fields> table and not excused under "fields" in coverage.json: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}`,
+      );
+    }
   }
 
   const record = existsSync(join(ROOT, 'src', 'assets', 'screens', 'screens.json')) ? JSON.parse(readFileSync(join(ROOT, 'src', 'assets', 'screens', 'screens.json'), 'utf8')) : {};
@@ -94,12 +108,16 @@ export async function run(args) {
       if (s.missing) missingShots.add(`${s.name} (on ${route})`);
       else {
         const r = record[s.name];
-        if (r && (r.emdash !== profile.emdash || r.siteCommit !== profile.siteCommit)) oldShots.add(`${s.name} (EmDash ${r.emdash}, ${String(r.siteCommit).slice(0, 7)})`);
+        if (r && (r.wagtail !== profile.wagtail || r.siteCommit !== profile.siteCommit)) oldShots.add(`${s.name} (Wagtail ${r.wagtail}, ${String(r.siteCommit).slice(0, 7)})`);
       }
     }
   }
   report('screenshots', [...missingShots].map((s) => `still to take: ${s}`), errors);
-  if (oldShots.size) warnings.push(`screenshots: ${oldShots.size} taken from another version than EmDash ${profile.emdash} at ${String(profile.siteCommit).slice(0, 7)}: ${[...oldShots].slice(0, 6).join(', ')}${oldShots.size > 6 ? ', …' : ''} (npm run shots)`);
+  if (oldShots.size) {
+    warnings.push(
+      `screenshots: ${oldShots.size} taken from another version than Wagtail ${profile.wagtail} at ${String(profile.siteCommit).slice(0, 7)}: ${[...oldShots].slice(0, 6).join(', ')}${oldShots.size > 6 ? ', …' : ''} (npm run shots)`,
+    );
+  }
 
   const broken = new Set();
   for (const [route, page] of pages) {
@@ -113,10 +131,11 @@ export async function run(args) {
   const allow = [...config.privacy.allow, ...(/@/.test(config.contact) ? [config.contact] : [])];
   report('privacy', privacyProblems(pages, allow), errors);
 
-  if (config.documented.emdash !== profile.emdash || config.documented.siteCommit !== profile.siteCommit) {
-    warnings.push(
-      `versions: guide.config.json says the guide documents EmDash ${config.documented.emdash ?? '(not set)'} at ${config.documented.siteCommit?.slice(0, 7) ?? '(not set)'}; discovery found EmDash ${profile.emdash} at ${String(profile.siteCommit).slice(0, 7)}. Set "documented" once the guide describes it.`,
-    );
+  const { documented } = config;
+  if (documented.wagtail !== profile.wagtail || documented.siteCommit !== profile.siteCommit || (documented.starter ?? null) !== (profile.starter ?? null)) {
+    const says = `Wagtail ${documented.wagtail ?? '(not set)'}, starter ${documented.starter ?? '(not set)'}, at ${documented.siteCommit?.slice(0, 7) ?? '(not set)'}`;
+    const found = `Wagtail ${profile.wagtail}, starter ${profile.starter ?? '(none)'}, at ${String(profile.siteCommit).slice(0, 7)}`;
+    warnings.push(`versions: guide.config.json says the guide documents ${says}; discovery found ${found}. Set "documented" once the guide describes it.`);
   }
 
   for (const w of warnings) console.log(`warning  ${w}`);
