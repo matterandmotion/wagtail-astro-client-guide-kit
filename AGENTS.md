@@ -1,14 +1,16 @@
 # AGENTS.md
 
 This repository is a **website guide**: a private Starlight site that shows a client's team how
-to run their website in the EmDash admin. It's made with
-[emdash-client-guide-kit](https://github.com/matterandmotion/emdash-client-guide-kit). You
-write it, from the website's own code and a local copy of the website, with the kit's commands.
+to run their website in the Wagtail admin. The website is built with
+[wagtail-astro-starter](https://github.com/matterandmotion/wagtail-astro-starter); the guide is
+made with [wagtail-astro-client-guide-kit](https://github.com/matterandmotion/wagtail-astro-client-guide-kit).
+You write it, from the website's own code and a local copy of the website, with the kit's
+commands.
 
 ## First: is this a guide?
 
 Check before changing anything:
-- **This is the kit itself** if its git remote is `matterandmotion/emdash-client-guide-kit`
+- **This is the kit itself** if its git remote is `matterandmotion/wagtail-astro-client-guide-kit`
   (`git remote -v`). Don't write a guide here. Changes to the kit follow
   [CONTRIBUTING.md](CONTRIBUTING.md). To write a guide, the developer first creates one from
   the template ([01 Setup](kit/playbook/01-setup.md#the-repo)).
@@ -19,7 +21,7 @@ Check before changing anything:
 ## Who reads what
 
 - **The guide's readers** are the client's editors and administrators. They know their website,
-  not its code or EmDash. Everything you write is for them.
+  not its code or Wagtail. Everything you write is for them.
 - **The developer** who built the website runs you. They answer your questions, review the
   guide, and publish it.
 - **This file and `kit/playbook/`** are for you. They belong to the kit and are replaced when the
@@ -30,8 +32,8 @@ Check before changing anything:
 
 1. **Describe the website as it is.** Every statement comes from the sources in
    [04 › Accuracy](kit/playbook/04-writing.md#accuracy), in that order, never from memory or
-   guessing. The EmDash docs describe only the latest EmDash; this guide describes the version
-   the website runs.
+   guessing. The Wagtail user guide describes the latest Wagtail; this guide describes the
+   version the website runs, with what the starter and the site add to it.
 2. **Never touch the live website.** Don't sign in to its admin, don't send its forms, don't use
    its data. Work with the local copy (`npm run site`). Reading its public pages the way any
    visitor does is fine, for example to check the current wording.
@@ -39,12 +41,13 @@ Check before changing anything:
    reads it through git.
 4. **Nothing private goes into the guide**, its screenshots or `sample/`:
    - no passwords, tokens or server details
-   - no customers' data or personal email addresses
+   - no customers' data, form submissions or personal email addresses
 
    Only the client's public contact details, when the guide needs them; list them in
    `guide.config.json` → `privacy.allow`. When in doubt, ask the developer.
-5. **Don't push the website to change.** The guide never asks for an EmDash upgrade or a change
-   to the site. Where the admin can't do something, the guide says so and names who to ask.
+5. **Don't push the website to change.** The guide never asks for a Wagtail or starter upgrade or
+   a change to the site. Where the admin can't do something, the guide says so and names who to
+   ask.
 6. **Write in English** unless `guide.config.json` says otherwise and the developer asked for it.
 7. **Ask the developer** when the code and the admin don't answer a question. Don't invent.
 
@@ -83,22 +86,22 @@ them asks questions while running, so they're safe to run without a terminal.
   - every link works
   - nothing private shows in the text
 - **You looked at every screenshot.** `check` can't see inside images.
-- **`guide.config.json` → `documented`** names the EmDash version and website commit the guide
-  describes.
+- **`guide.config.json` → `documented`** names the Wagtail version, the starter version and the
+  website commit the guide describes.
 - **The developer has read the guide.** Tell them what you weren't sure about.
 
 ## Where things are
 
 | Path | Owner | What |
 | --- | --- | --- |
-| `guide.config.json` | guide | Title, the website repo and live address, contact, privacy allowlist, what's documented |
+| `guide.config.json` | guide | Title, the website repo, the live website's and admin's addresses, contact, privacy allowlist, what's documented |
 | `NOTES.md` | guide | This guide's decisions, for you and the next agent |
 | `src/content/docs/` | guide | The articles |
 | `src/data/site/` | guide (written by `npm run discover`) | The website's model and profile |
 | `src/assets/screens/` | guide (written by `npm run shots`) | Screenshots, and which version each came from |
 | `shots/` | guide | Screenshot lists |
-| `sample/` | guide | Sample content for the local copy (`seed.json`, `media/`, `local-data.mjs`) |
+| `sample/` | guide | Sample content for the local copy (`content.json`, `media/`, `local-data.py`) |
 | `coverage.json` | guide | What the guide covers, and why the rest doesn't apply |
 | `astro.config.mjs`, `src/styles/` | guide | Sidebar, logo, styles |
 | `kit/`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CHANGELOG.md` | kit | Don't edit: a kit update replaces them. `kit/manifest.json` says which kit version this is |
-| `.local-site/` | nobody (not committed) | The local copy of the website, and `admin-map.json` |
+| `.local-site/` | nobody (not committed) | The local copy of the website, its sign-in details (`login.json`) and `admin-map.json` |

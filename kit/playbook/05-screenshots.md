@@ -6,20 +6,37 @@ take again.
 ## Lists, not one-offs
 
 Screenshots are described in `shots/<group>.mjs`, one file per sidebar group (`start.mjs`,
-`pages.mjs`…), so all of them can be taken again after the site or EmDash changes:
+`pages.mjs`…), so all of them can be taken again after the site, the starter or Wagtail
+changes:
 
 ```js
 // shots/pages.mjs
-const PRICING = ['page_pricing', 'pricing'];          // [collection, slug or id, locale?]
-
 export default [
-  { name: 'pages/pricing', kind: 'site', path: '/pricing' },                       // the whole page
-  { name: 'pages/pricing-hero', kind: 'site', path: '/pricing', selector: '.hero' }, // one part of it
-  { name: 'pages/admin-pricing-hero', entry: PRICING, fields: ['hero_title', 'hero_image'] },
-  { name: 'pages/admin-pricing-seo', entry: PRICING, panel: 'SEO' },
-  { name: 'start/list-projects', list: 'projects', selector: 'main', height: 520 },
+  { name: 'pages/home', kind: 'site', path: '/' },                                 // the whole page
+  { name: 'pages/home-hero', kind: 'site', path: '/', selector: 'main section' },  // one part of it
+  { name: 'pages/admin-home-hero', page: '/', fields: ['hero_heading', 'hero_image'] },
+  { name: 'pages/admin-home-search', page: '/', tab: 'Promote', panel: 'For search engines' },
+  { name: 'pages/preview-home', preview: '/' },                                   // as editors preview it
+  { name: 'pages/list-journal', list: ['pages', '/journal/'] },                   // the pages under one
+  { name: 'pages/admin-add-article', add: ['pages.ArticlePage', '/journal/'] },
+];
+
+// shots/site.mjs
+export default [
+  { name: 'site/admin-footer', setting: 'site_settings.FooterSettings' },
+  { name: 'site/list-redirects', path: '/admin/redirects/' },
 ];
 ```
+
+- **Where to go, in the admin:** `path` (an admin address), `page` (a page's editor, by its
+  address on the website or its id), `pageType` (the first page of a type), `add` (the form for
+  a new page, shown and never saved), `snippet`, `setting` or `list` (the pages under one page,
+  images, documents, a form's submissions, a snippet's items). `tab` opens a tab of the editor
+  first. The dashboard when none is given.
+- **What to capture:** the window, or `fields` (from one field to another, by their names in
+  `model.json`), `field`, `row`, `panel` or `selector`.
+- **The website:** `kind: 'site'` with a `path`, or `preview` for a page as the admin previews
+  it.
 
 `npm run kit -- help shots` explains every option. Note that a shot's `width` is the browser
 window's width; `<Screen width>` in an article is how wide the picture shows.
@@ -31,138 +48,142 @@ rather than a second shot of the same thing.
 npm run shots                  # every shot
 npm run shots -- pages         # the shots in shots/pages.mjs
 npm run shots -- pages:admin-  # those in pages.mjs whose name, or its part after the last /, starts with admin-
+npm run shots -- --list        # list them without taking them
 ```
 
 Each becomes `src/assets/screens/<name>.webp`. `src/assets/screens/screens.json` records the
-EmDash version and website commit it came from. After renaming or removing a shot,
+Wagtail version and website commit it came from. After renaming or removing a shot,
 `npm run shots` lists the images no shot list names any more: delete those no article uses.
 
 ## What to capture
 
 - **One orientation shot per article:** the whole website page, or the whole admin screen.
 - **Then the parts:** a part of the page (`selector`) next to the fields that change it
-  (`fields: [first, last]`, by slug). Fields are found by their admin label, so this works
-  across EmDash versions.
-- **One row of a list field** with `row: ['gallery', 0]` (the list's slug and the row, from 0).
-- **Panels** of the editor, by their heading (`panel: 'Publish'`).
-- **The website as a signed-in editor sees it,** with EmDash's toolbar, with `signedIn: true`
-  on a site shot. Add `editMode: true` for the toolbar's Edit mode; every other signed-in shot
-  starts with it off.
-- **The sign-in page,** with `signedOut: true, path: '/_emdash/admin'`.
-- **The whole admin sidebar:** the default window cuts it off before its last links. In EmDash
-  1.6 to 1.8, `height: 920` shows it down to **Settings**.
-- **A part of the editor by `selector`:** add `grow: true, block: 'center'` so the editor's
-  sticky bar stays out of the picture. In the admin, `pad` applies only with `grow`. `main` is
-  the admin's scrolling area, so `selector: 'main'` stops at the window's height: make the
-  window taller instead.
-- **A panel** can show its own top border along the top edge; `pad: -1` trims it.
+  (`fields: [first, last]`, by name). On another tab, `fields` opens that tab itself.
+- **A section of the form** by its heading, with `panel` (`panel: 'Hero'`), and the editor's
+  side panels the same way: `panel: 'Status'`, `'Preview'`, `'Checks'` or `'Comments'`.
+- **One row of an inline list, or one block of a StreamField,** with `row: ['form_fields', 0]` or
+  `row: ['body', 2]` (the field's name and the row, from 0). `row` reaches only the editor's own
+  lists and blocks: for a part inside a block, open it with `actions` and capture it with a
+  `selector` and `grow: true`.
+- **Previews.** `preview: '/about/'` is the page as editors see it after **Preview in new
+  tab**, with the preview badge. `panel: 'Preview'` is the Preview panel inside the editor.
+  Both show the latest draft, through the local website. The website has no edit bar or
+  editing mode: editors change a page in the admin only.
+- **The sign-in page,** with `signedOut: true` (with a `path`, any admin address as someone not
+  signed in sees it).
+- **A part of the editor by `selector`:** add `grow: true` (and `block: 'center'` when it's tall)
+  so the window grows until it fits. The admin's sticky header and action bar are hidden while
+  a part is captured. `pad` sets the room around a part; a part taken with only a `selector`,
+  without `grow`, is captured as it is.
 - **The website's fixed header:** a `selector` hides fixed bars around the part it crops, so
-  crop to the header itself (`selector: '.site-header'`), or take a short window.
-- **One block of an entry,** in EmDash 1.6 to 1.8: `selector: "[data-block-key='<key>']"` with
-  `grow: true, block: 'center'`, where `<key>` is the block's `_key` in the entry's content (in
-  `sample/seed.json`). Expand it first with `actions`. `row` reaches only a collection's own
-  lists; for a row of a list inside a block, expand the row and capture the block.
-- **Menus and dialogs**, with `actions`, for example
-  `[['click', "button:has-text('Dev Admin')"], ['wait', 800]]`.
-  - Something that loads the first time it's opened can take 3 to 4 seconds, such as the
-    comment threads (EmDash 1.7 and later) in the website's Edit mode. Wait for it (`['wait', 4000]`) and look
-    at the shot.
-  - A block's menu in the editor: click its **⋯** button, `[aria-label='<Block> actions']`
-    (for example `Hero actions`). From EmDash 1.7 the drag handle opens the same menu, hanging
-    from the left.
-  - A menu's items in EmDash 1.8: **Add items** is `button:has-text('Add items')`; an item's
-    **⋯** menu is `[aria-label='Actions for <label>']` (for example `Actions for Pricing`), and
-    its entries are `[role='menuitem']:has-text('Edit')`. In the Add items dialog, the source
-    picker is `[role='combobox']`. Open the menu first with `['click', 'text=<menu label>']`
-    from `/_emdash/admin/menus`.
-  - In a list with a highlighted item (a search, a menu), readers take the highlight for the
-    choice. Move it to the item the article names, for example with `['press', 'ArrowDown']`.
+  crop to the header itself (`selector: 'header'`), or take a short window.
+- **A long screen:** make the window taller (`height`), or cut the shot with `maxh`.
+- **Menus and dialogs**, with `actions`, for example the page editor's publishing menu, the
+  arrow beside **Save draft**: `[['click', 'role=button[name="More actions"]'], ['wait', 800]]`.
+  - A section that starts collapsed (a block's settings, from Wagtail 7.3; any section someone
+    folded) needs a click on its heading before its fields show. `fields` and `row` say so when
+    the part they found is hidden.
+  - For tabs, use the shot's `tab`. To click a button by its label,
+    `role=button[name="Save draft" s]` or `[aria-label='…']` keep working best across
+    versions.
   - To work out the clicks for a screen you haven't shot before, try them in a throwaway list
     (`shots/probe.mjs`) and look at the pictures. Then delete the list and
-    `src/assets/screens/probe/`. Selectors by visible text or by a button's label
-    (`text=Show comments`, `[aria-label='Show comments']`) keep working best across versions.
-  - A `text=` click can land on a label that does nothing, and the shot is still taken. For
-    tabs use `[role='tab']:has-text('404 Errors')`; for a button with an icon,
-    `role=button[name="Schedule" s]`.
+    `src/assets/screens/probe/`. An action that finds nothing fails the shot after 10 seconds,
+    and names the step.
+  - A `text=` click can land on a label that does nothing, and the shot is still taken. Look at
+    it.
+  - In a list with a highlighted item (a search, a chooser), readers take the highlight for the
+    choice. Move it to the item the article names, for example with `['press', 'ArrowDown']`.
+  - Typing (`press`, `/` in a rich text field) starts Wagtail's autosave a moment later, from
+    Wagtail 7.3. Shots block the save, and Wagtail then reports a network error. Keep the wait
+    after the last key short, and look at the shot.
+  - Something that shows only while the pointer is over it: end the actions with that `hover`
+    (the kit otherwise moves the pointer away), and look at the shot.
   - A menu that opens upward from a `selector` crop is cut off: take the window, or crop to an
     element that holds both.
-  - A collapsed panel (such as Revisions) needs a click on its heading before `panel:` can
-    show its content.
-  - Typing (`press`, a `/` in rich text) starts EmDash's autosave two seconds later. Shots
-    block the save, and EmDash then shows "Failed to fetch" at the top. Keep the wait after the
-    last key under 1.5 seconds.
-  - Something that shows only while the pointer is over it (a row's handle and **⋯**) is lost
-    when the kit resizes the window for `grow`, `field` or `fields`. Describe it in words, or
-    take the window.
 - **Show the state the article describes.**
-  - For a draft: the sample keeps only published entries, so make a draft change on one entry
-    in `sample/local-data.mjs` (see the template).
-  - For an empty field: pick an entry where it's empty.
-  - If no entry can show it, describe it in words instead of faking it.
+  - For a draft: the sample keeps only published pages, so make a draft change on one page in
+    `sample/local-data.py` (see the template).
+  - For an empty field: pick a page where it's empty.
+  - For history, a locked page, a page in a workflow or a form submission: the sample brings
+    none, so make them in `sample/local-data.py`, or describe them in words.
+  - If nothing can show it, describe it in words instead of faking it.
 
 ## Whose view
 
-The local copy signs in as an Admin, so every admin shot is the Admin's view. When a shot shows
-something readers with other roles don't see (Settings in the sidebar, the Ownership panel),
-say so in its caption or the text around it ([03](03-plan.md#what-each-role-sees)).
+The local copy signs in as Alex Morgan, an administrator, so every admin shot is an
+administrator's view. When a shot shows something readers in other groups don't see (Settings
+in the sidebar, users, every setting), say so in its caption or the text around it
+([03](03-plan.md#what-each-group-sees)).
 
 ## What can't be shown
 
 Shots are read-only:
-- every admin request that would save, publish or delete is blocked
-- the browser can't load anything from the live site's domains (`site.url` and the domains in
-  the site's config)
+- the browser signs in once; after that, every request that would save, publish, delete or
+  upload is blocked, autosave too. The only exception is Wagtail's preview check in preview
+  shots, which reads the form to show the preview and never saves it.
+- the browser can't load anything from outside this machine: the website's public domains
+  (`site.url`, `site.admin` and the domains in the site's config), Wagtail's update check,
+  web fonts, trackers and the forms' spam check
 
-So a shot can open, click and look, but can't show a change being saved or published. Show the
-button, or the confirmation dialog before it's confirmed, and describe the result in words.
+So a shot can open, click and look, but can't show a change being saved or published: clicking
+**Save draft** or **Publish** in a shot brings up Wagtail's network error message. Show the
+button, or the dialog before it's confirmed, and describe the result in words.
 
 ## Look at every one: check can't
 
 `npm run check` reads the guide's text, not its images. Open every screenshot and check:
 - it shows what the alt text says, and the part you meant is in the frame
-- no dialog, notice or loading spinner covers it. For a slow screen, add
+- no dialog, message or loading spinner covers it. For a slow screen, add
   `wait: '<a selector for what should show>'`, or an `['wait', 1500]` step
 - no sliver of the part above or beside it shows at an edge. Set a smaller `pad` (`0` for none),
   or capture an element inside the part
-- no button shows that only focus brings out. The kit moves the pointer away after the actions,
-  but focus stays where the last click left it. From EmDash 1.7 a field's comment button shows
-  while focus is inside the field, for example over **Collapse all** after **Expand all**. End
-  with `['click', 'h1']`, the entry's title in the editor's bar, to move focus out of the fields
+- no button or outline shows that only focus brings out: focus stays where the last click left
+  it. End with a click on something neutral, such as the screen's heading
 - **nothing private is in it**
 
 Be most careful with these screens. Crop them to what the article needs, or leave them out:
-- **Users**, Bylines and the Ownership panel (names, email addresses)
-- **Settings › API Tokens**, Self-Signup Domains and Email (token names, domains, addresses)
-- **Form submissions** and comments
+- **Settings › Users** and **Groups**, and anything that names people: page history, Site
+  history, comments, the lock and "currently viewing" notices
+- **Forms** (the submissions) and **Reports › Form submissions to review**
+- **Settings › Site status** (the IndexNow key) and other screens for the developers
 - **Any list** that shows people's names
 
-The local copy's own user is `Dev Admin` / `dev@emdash.local`, which is fine to show.
+The local copy's own user, Alex Morgan (`admin@example.com`), is made up and fine to show; it
+appears in the sidebar's account menu, in history and in lock notices.
 
-The kit dismisses EmDash's welcome dialog and its "new version available" notice; anything
-else may need an `actions` step.
+The kit marks Wagtail's own notices as seen (the badge on **Help**), and shows Wagtail's
+default picture instead of Gravatar's; anything else may need an `actions` step.
 
 ## Where a shot differs from what readers see
 
 Write the text around these differences, and check the alt text says only what the shot shows:
 - **Animations are stopped.** Shots are taken the way the site looks to a visitor who asks for
-  less motion. A moving part, such as a scrolling row of logos, shows still, and controls that
-  exist only for the movement (a pause button) are missing. Describe the movement from the code.
-- **Times are in the website's time zone,** or UTC when it has none, not the developer's.
-- **Dates move on.** "23 hours ago", today's date in a calendar, or a scheduled entry change
-  every time a shot is retaken. Keep sample entries dated relative to today (in
-  `sample/local-data.mjs`), and don't write text that depends on the dates in a shot.
-- **The local copy's user is new.** `Dev Admin` has never signed in with a passkey, has none,
-  and wrote nothing ("Last login: Never", "No passkeys registered yet", "Unknown author"). A
-  reader always sees their own. Crop those parts out, or say in the article what the reader
-  sees instead.
-- **Keyboard steps land where the screen says.** `End` moves to the end of the line as shown,
-  not of the paragraph. Look at where the cursor ended up before trusting the shot.
+  less motion. A moving part, such as a slideshow, shows still, and controls that exist only
+  for the movement are missing. Describe the movement from the code.
+- **Images are uncropped on the local website.** The copy turns image transformations off, so
+  the website shows each image's file as it is, where the live site crops it around its focal
+  point. Check a crop against the live site's public page before describing it.
+- **Times are in the website's time zone** (UTC on starter sites, unless the site sets
+  another), not the developer's.
+- **Dates move on.** "2 hours ago", today's date, or a scheduled time change every time a shot
+  is retaken. Keep records made in `sample/local-data.py` dated relative to today, and don't
+  write text that depends on the dates in a shot.
+- **The local copy's user is new.** Alex Morgan has edited nothing, has no profile picture and
+  has never been sent anything ("Your most recent edits" is empty, for example). A reader
+  always sees their own. Crop those parts out, or say in the article what the reader sees
+  instead.
+- **Nothing waits for a rebuild.** The local website isn't rebuilt when something is published,
+  and Deployments has no real rebuilds to show: the copy has no deploy hook, so any it records
+  are Skipped. Describe the statuses readers see from the starter's docs, and show only what
+  the local copy shows.
 
 ## In articles
 
 ```mdx
-<Screen name="pages/admin-pricing-hero" alt="The Hero fields of the Pricing entry" />
-<Screen name="start/panel-publish" alt="The Publish panel" width={320} />
+<Screen name="pages/admin-home-hero" alt="The Hero fields of the home page" />
+<Screen name="start/panel-status" alt="The Status panel" width={320} />
 ```
 
 Shots are taken at twice their displayed size. A name with no file shows a

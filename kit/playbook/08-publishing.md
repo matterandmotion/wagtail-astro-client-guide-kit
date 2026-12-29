@@ -170,9 +170,9 @@ read the guide stay on the developer's machine.
 
 **The token can change every Worker on the account.** Cloudflare can't limit a token to one
 Worker. Anyone who can push a workflow to the guide's repo can use the token, so they could
-change any Worker on the account, the client's website included if it runs there. When the
-website's Workers share the account, deploy from the developer's machine, or keep the guide on
-an account of its own.
+change any Worker on the account. A starter site's website is a Worker too: when it runs on the
+same account, so would the token reach it. Then deploy from the developer's machine, or keep the
+guide on an account of its own.
 
 The privacy check runs from GitHub's servers, so it reaches the Cloudflare locations near them.
 If it fails, the run fails and the `workers.dev` address is turned off, as on the developer's

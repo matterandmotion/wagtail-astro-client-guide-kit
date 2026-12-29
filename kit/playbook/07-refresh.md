@@ -1,8 +1,8 @@
 # 07 Refresh: when the website changes
 
-Goal: the guide describes the website again after its code, its content model or its EmDash
-version changed. Nothing here upgrades EmDash or changes the website; the guide follows the
-site.
+Goal: the guide describes the website again after its code, its content model, or its Wagtail
+or starter version changed. Nothing here upgrades Wagtail or changes the website; the guide
+follows the site.
 
 ## When
 
@@ -19,24 +19,27 @@ website has moved on since.
    git diff --stat <documented.siteCommit>..<site.ref>
    ```
 
-   Read the changes to pages, components, the seed and the config. Note which articles they
-   touch.
-2. **Rebuild the local copy:** `npm run site`. It unpacks the new commit and reinstalls when
-   the dependencies changed. When the model changed, `sample/seed.json` may need new fields or
-   fail to seed; see [02](02-local-copy.md#when-seeding-fails). Export it again if the
-   developer's database has the new content. If the local copy doesn't start, run
-   `npm run kit -- doctor` first: it checks the machine and the guide's own packages (a guide
-   cloned on another computer has none until `npm install`). Then read the lines of the dev
-   server's log that the error shows.
+   Read the changes to the page types, blocks, snippets and settings (`backend/`), the
+   templates and components (`frontend/src/`), the settings and `docs/guides/editors.md`. A
+   starter upgrade shows up as a new version in `backend/pyproject.toml`, often with a new
+   Wagtail in `backend/uv.lock`. Note which articles the changes touch.
+2. **Rebuild the local copy:** `npm run site`. It unpacks the new commit, with a fresh
+   database, and reinstalls when the dependencies changed. When the model changed,
+   `sample/content.json` may fail to load; see
+   [02](02-local-copy.md#when-loading-the-sample-fails). Export it again if the developer's
+   database has the new content. If the local copy doesn't start, run `npm run kit -- doctor`
+   first: it checks the machine, uv and pnpm, and the guide's own packages (a guide cloned on
+   another computer has none until `npm install`). Then read the logs
+   (`npm run site -- logs`).
 3. **Discover again:** `npm run discover` lists every change to the admin, with `+`, `-` and `~`:
-   - added or removed fields, collections, block types and plugin admin pages
-   - renamed labels
-   - choices
-   - languages
-   - the EmDash version
+   - added or removed page types, snippets, settings, blocks, fields and admin screens
+   - renamed or moved fields, changed help texts, fields now required or no longer
+   - choices, limits, the blocks a field offers, upload limits
+   - what's switched on, groups, languages, staging or live
+   - the Wagtail and starter versions, and the website commit
 
    Each line points at an article to update.
-4. **When the EmDash version changed:**
+4. **When the Wagtail or starter version changed:**
    - run `npm run kit -- admin-map` again
    - run `npm run coverage -- --details --all` and read the `changes` for versions between the
      old and the new one, for every item, the documented ones included
@@ -44,25 +47,25 @@ website has moved on since.
      dialogs and menus change between versions
 5. **Update coverage:** `npm run coverage` adds new items as todo and lists the ones that no
    longer apply. Remove those.
-6. **Update the articles**, then **retake the screenshots:** all of them after an EmDash
-   update, or the affected lists after a site change (`npm run shots -- pages`). A list is a
-   file in `shots/`; `npm run shots -- --list` shows them all.
+6. **Update the articles**, then **retake the screenshots:** all of them after a Wagtail or
+   starter update, or the affected lists after a site change (`npm run shots -- pages`). A list
+   is a file in `shots/`; `npm run shots -- --list` shows them all.
 7. **Check and hand over** as in [06](06-check-and-review.md): `npm run check`, set
-   `documented` to the new version and commit, update `NOTES.md`, and tell the developer what
+   `documented` to the new versions and commit, update `NOTES.md`, and tell the developer what
    changed in the guide.
 
 ## A newer kit
 
-A newer kit can know more about newer EmDash versions, and fixes the kit's commands. Updating
-the kit is the developer's choice; the guide doesn't need it to keep working. If the site runs
-an EmDash version newer than the kit's checklist has seen (`verifiedAgainst` in
-`kit/checklist/`):
+A newer kit can know more about newer Wagtail and starter versions, and fixes the kit's
+commands. Updating the kit is the developer's choice; the guide doesn't need it to keep working.
+If the site runs a Wagtail or starter version the kit's checklist hasn't seen
+(`verifiedAgainst` in `kit/checklist/`; `coverage` and `check` print a note):
 - say so to the developer
 - rely on the local copy's admin and `admin-map`, which always show the real version
 
 When the developer asks for the update:
 1. **Commit the guide's work first.** The update must be a change of its own.
-2. **See what would change:** `npm run kit -- update` (or `update 0.3.0` for one version).
+2. **See what would change:** `npm run kit -- update` (or `update 0.2.0` for one version).
    Nothing changes yet. Tell the developer:
    - files listed as **edited in this guide**: the update replaces them. Move what the guide
      needs out of `kit/` first, for example into `NOTES.md` or the guide's own files.
@@ -78,7 +81,4 @@ When the developer asks for the update:
    doesn't cover yet; document them or give a reason, as in step 5 of the refresh above.
 7. **When the CHANGELOG says screenshots changed**, retake them (`npm run shots`) and look at
    each one again.
-8. **Commit** the update as one change: "Update the kit to 0.3.0".
-
-A guide made with 0.2.0 or earlier has no `update` command yet; the kit's README shows how to
-run the new kit's once.
+8. **Commit** the update as one change: "Update the kit to 0.2.0".

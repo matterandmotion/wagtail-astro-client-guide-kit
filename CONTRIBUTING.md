@@ -23,14 +23,24 @@ See [kit/README.md](kit/README.md) for what's in `kit/`.
 ## Rules for the kit's code
 
 - **Node only.** Runtime dependencies are what a guide already needs: Astro, Starlight, sharp,
-  Playwright. Use Node's built-ins (`node:test`, `parseArgs`, `fetch`) before adding a package.
+  Playwright. Use Node's built-ins (`node:test`, `parseArgs`, `fetch`, `child_process`) before
+  adding a package. Code that must run inside the website's backend (discovery, the sample,
+  screenshot targets, setting up the local copy) is Python in `kit/lib/*.py`, run with
+  `runDjangoScript` (`kit/lib/local-site.mjs`): Django is set up as `manage.py` sets it up, and
+  the script prints its JSON result between the kit's markers (or calls `kit_json`).
 - **The website repo is read through git only** (`git show`, `git archive`). Its working tree,
-  databases and uploads are never written. The developer's local database is read only after
-  copying it.
-- **Only localhost.** Anything that talks to a running site goes through `assertLocal`. Screenshot
-  and crawl contexts block admin writes and the site's public domains.
-- **No Cloudflare credentials** reach the local copy (`safeEnv`). Only `access` and `deploy`
-  use them, for the guide's own Worker and Access app, and never print the token.
+  databases and uploads are never written. The developer's local database is read only from a
+  copy (SQLite), or in a read-only transaction (PostgreSQL).
+- **Only localhost.** Anything that talks to a running site goes through `assertLocal`.
+  Screenshot and crawl contexts block every request that isn't a plain read (except signing in,
+  and Wagtail's preview check in preview shots), and every request that leaves this machine, the
+  site's public domains included.
+- **No credentials reach the local copy** (`safeEnv`, `backendEnv`): its environment is built
+  from scratch, with random keys of its own and nothing that names Cloudflare, R2, AWS, a
+  database, a deploy hook, email or a credential. Only `access` and `deploy` use Cloudflare
+  credentials, for the guide's own Worker and Access app, and never print the token.
+- **Nothing private** in what the kit writes into a guide: no real users, form submissions,
+  passwords or tokens.
 - **Commands explain themselves:** a `summary` and a `usage` (`npm run kit -- help <command>`),
   and errors as `KitError` with what to do next.
 - **Plain words** in messages and docs: they're read by agents and developers, and passed on to
@@ -44,17 +54,26 @@ npm test          # node:test, kit/test/*.test.mjs
 npm run build     # the template builds as a guide
 ```
 
+Some tests run Python inside a real backend, and are skipped unless you name one with its
+`.venv`, for example a test guide's local copy:
+
+```bash
+KIT_TEST_BACKEND=<test guide>/.local-site/site/backend npm test
+```
+
 Changes to commands that touch a website must be tried on real sites. Make a test guide outside
 the repo for each test site:
 1. Copy the repo there, without `.git` and `node_modules`.
-2. Link `node_modules` from the repo.
-3. Point `guide.config.json` → `site.repo` at the site.
+2. Run `npm ci` there. A test guide needs packages of its own: a linked `node_modules` breaks
+   the guide's build.
+3. Point `guide.config.json` → `site.repo` at the site, and give each test guide its own
+   `site.port` and `site.backendPort`.
 4. Run the commands.
 
-The kit was built against two client sites, one on EmDash 1.3 (SQLite in dev) and one on 1.6
-(Cloudflare D1 and R2 in dev). Cover both kinds of runtime when the change could differ between
-them. Never commit anything from a client site: not screenshots, not samples, not discovered
-data.
+The kit was built against wagtail-astro-starter 0.2.2 itself (Wagtail 7.4.5), with its demo
+content (`manage.py seed_demo`). Try a change there first, then on a site with its own page
+types and content. Never commit anything from a client site: not screenshots, not samples, not
+discovered data.
 
 Changes to `access` or `deploy` must be tried on a Cloudflare account kept for testing, never
 on one that hosts real guides or sites. Use a test copy of the template, with its own Worker
@@ -65,30 +84,38 @@ its policy and the test users' seats afterwards.
 Changes to `AGENTS.md` or the playbook are best tried the way they're used: give a fresh agent,
 with no other context, a new guide made from the template and nothing but a developer's brief.
 Answer its questions as the developer would, then read its guide and its report on the kit.
-Use a public site (an EmDash starter) for agents from other providers.
+Use a public site (the starter's demo site) for agents from other providers.
 
-## Keeping up with EmDash
+## Keeping up with Wagtail and the starter
 
-EmDash ships a minor version about every two weeks. Guides keep describing whatever version
-their site runs; the kit's job is to know what changed. For each release:
+Starter sites stay on Wagtail's long-term support line, and move to the next one with a starter
+release. Guides keep describing whatever their site runs; the kit's job is to know what changed.
+For each new Wagtail version a starter release brings, and each starter or
+wagtail-headless-seo release that changes the admin:
 
-1. **Read the release notes** of `emdash` and `@emdash-cms/admin`
-   (github.com/emdash-cms/emdash/releases). Note every change an editor or a site administrator
-   would see: screens, buttons, labels, dialogs, behaviour, roles, settings.
+1. **Read the release notes:** Wagtail's (docs.wagtail.org, "Release notes"; for editors,
+   "New in Wagtail" in the user guide at guide.wagtail.org), and the starter's and
+   wagtail-headless-seo's releases on GitHub. Note every change an editor or a site
+   administrator would see: screens, buttons, labels, dialogs, behaviour, permissions,
+   settings.
 2. **Run the new version:**
    - bring up a local copy of a site on it (`npm run site` in a test guide whose site was
      upgraded in a scratch copy)
    - run `npm run kit -- admin-map`
    - compare `.local-site/admin-map.json` with the previous version's
-3. **Update `kit/checklist/emdash-admin.json`:**
+3. **Update `kit/checklist/wagtail-admin.json`:**
    - add a `changes` entry (newest first) to every item the release affects, in the admin's
-     own words
-   - add `since` to new items and `until` to removed ones
-   - add items for new parts of the admin
-   - add the version to `verifiedAgainst`
-4. **Check the commands still work:** `npm run site`, `discover`, `shots`, `admin-map` and `check`
-   on the new version. The admin's markup can change, and so can manifest keys, API shapes and
-   the seed format. Keep older versions working: guides don't upgrade.
+     own words, with the Wagtail `version` it came in (`coverage` reads a `starter` version
+     instead for a change the starter brought)
+   - add `since` to new items and `until` to removed ones (Wagtail versions)
+   - add items for new parts of the admin, with `appliesIf` conditions that
+     `applies()` in `kit/lib/coverage.mjs` knows
+   - add the versions to `verifiedAgainst` (`wagtail`, `starter`, `wagtailHeadlessSeo`), and
+     say how they were checked in `verifiedBy`
+4. **Check the commands still work:** `npm run site`, `sample:export`, `discover`, `shots`,
+   `admin-map` and `check` on the new version. The admin's markup can change, and so can
+   Wagtail's models, the starter's settings and commands, and the layout of its repo. Keep older
+   versions working: guides don't upgrade.
 5. **Update the playbook** where it names admin labels or behaviour.
 6. Open a PR.
 

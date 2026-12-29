@@ -5,13 +5,14 @@ Keep it current; it belongs to the guide (the kit never replaces it).
 
 ## The client
 
-- Who uses the admin, and with which role:
+- Who uses the admin, and in which group (or as an administrator):
 - Their words for their pages and content (use them in the guide; admin labels stay as they are):
 - Anything they must not touch:
 
 ## The website
 
 - What's live, and the branch or commit that matches it:
+- Staging or live, and who goes live:
 - Things learned from the code that aren't obvious (with the file they come from):
 - Parts fixed in the design, and who changes them:
 
