@@ -1,19 +1,26 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/matterandmotion/emdash-client-guide-kit/kit/schema/checklist.schema.json",
-  "title": "EmDash admin checklist",
-  "description": "kit/checklist/*.json: the parts of the EmDash admin a website guide may need to cover.",
+  "$id": "https://github.com/matterandmotion/wagtail-astro-client-guide-kit/kit/schema/checklist.schema.json",
+  "title": "Wagtail admin checklist",
+  "description": "kit/checklist/*.json: the parts of the Wagtail admin, and what wagtail-astro-starter adds to it, that a website guide may need to cover.",
   "type": "object",
+  "additionalProperties": false,
   "required": ["items"],
   "properties": {
     "$schema": { "type": "string" },
     "about": { "type": "string" },
     "verifiedAgainst": {
-      "description": "The EmDash versions whose running admin the items were checked against.",
-      "type": ["array", "null"],
-      "items": { "type": "string" }
+      "description": "The versions the items were checked against: Wagtail, wagtail-astro-starter (backend/pyproject.toml) and wagtail-headless-seo.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wagtail"],
+      "properties": {
+        "wagtail": { "$ref": "#/$defs/versions" },
+        "starter": { "$ref": "#/$defs/versions" },
+        "wagtailHeadlessSeo": { "$ref": "#/$defs/versions" }
+      }
     },
-    "verifiedBy": { "type": "string" },
+    "verifiedBy": { "type": "string", "description": "How and when the items were checked." },
     "items": {
       "type": "array",
       "items": {
@@ -23,40 +30,69 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
           "title": { "type": "string" },
-          "area": { "type": "string", "description": "Where it usually belongs in a guide: Getting started, Languages, Media, Content, Site-wide, People, Help." },
+          "area": {
+            "description": "Where it usually belongs in a guide.",
+            "enum": ["Getting started", "Languages", "Media", "Content", "Site-wide", "People", "Help"]
+          },
           "docs": { "type": "string", "format": "uri" },
-          "since": { "type": "string", "description": "The first EmDash version that has it." },
-          "until": { "type": "string", "description": "The first EmDash version that no longer has it." },
+          "since": { "$ref": "#/$defs/version", "description": "The first Wagtail version that has it." },
+          "until": { "$ref": "#/$defs/version", "description": "The first Wagtail version that no longer has it." },
           "appliesIf": {
             "type": "object",
             "additionalProperties": false,
-            "description": "Conditions on the site (all must hold). See applies() in kit/lib/coverage.mjs.",
+            "description": "Conditions on the site, read from src/data/site/profile.json and model.json (all must hold). See applies() in kit/lib/coverage.mjs.",
             "properties": {
-              "multilingual": { "type": "boolean" },
-              "adminArea": { "type": "string" },
-              "authMode": { "type": "string" },
-              "notAuthMode": { "type": "string" },
-              "collectionSupports": { "type": "string" },
-              "fieldKind": { "type": "string" },
-              "has": { "enum": ["taxonomies", "menus", "widgetAreas", "sections", "blockTypes", "plugins", "redirects"] },
-              "adminLanguageChoice": { "type": "boolean" },
-              "marketplace": { "type": "boolean" },
-              "coEditing": { "type": "boolean" }
+              "multilingual": {
+                "type": "boolean",
+                "description": "Whether the site has more than one content language (profile.languages)."
+              },
+              "feature": {
+                "description": "A feature this admin has switched on (a key of profile.features).",
+                "enum": ["forms", "redirects", "searchPromotions", "workflows", "comments", "scheduledPublishing", "locking", "collections", "documents", "headless", "seo"]
+              },
+              "has": {
+                "description": "The site has at least one of these.",
+                "enum": ["snippets", "settings", "formPages", "blockTypes", "redirects", "documents"]
+              },
+              "fieldKind": {
+                "description": "Some field in model.json (or a field inside a block or a row) is of this kind (kit/lib/field-kinds.mjs).",
+                "enum": ["text", "textarea", "richText", "blocks", "image", "document", "page", "snippet", "integer", "number", "boolean", "date", "datetime", "time", "url", "email", "choice", "tags", "slug", "rows", "json", "file"]
+              },
+              "starterScreen": {
+                "description": "A screen wagtail-astro-starter adds, by its menu label (a name in profile.starterScreens). Settings screens are named as they appear under Settings: \"Images\" is Settings › Images, not the image library.",
+                "enum": ["Deployments", "Form submissions to review", "Go-live checklist", "Site status", "Search & social", "Organization", "AI & crawlers", "Navigation", "Footer", "Tracking & consent", "Images"]
+              },
+              "staging": {
+                "type": "boolean",
+                "description": "Whether the site is in staging (profile.staging, from Settings › Site status)."
+              }
             }
           },
-          "cover": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "What an article about it should say." },
+          "cover": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" },
+            "description": "What an article about it should say."
+          },
           "changes": {
             "type": "array",
-            "description": "What changed in which EmDash version, newest first. A guide describes its site's version.",
+            "description": "What changed in which Wagtail version, newest first. A guide describes its site's version.",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": ["version", "note"],
-              "properties": { "version": { "type": "string" }, "note": { "type": "string" } }
+              "properties": {
+                "version": { "$ref": "#/$defs/version" },
+                "note": { "type": "string" }
+              }
             }
           }
         }
       }
     }
+  },
+  "$defs": {
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "versions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/version" } }
   }
 }
