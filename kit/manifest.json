@@ -2,8 +2,12 @@
   "name": "wagtail-astro-client-guide-kit",
   "version": "0.1.0",
   "repository": "https://github.com/matterandmotion/wagtail-astro-client-guide-kit",
-  "wagtailVerified": [],
-  "starterVerified": [],
+  "wagtailVerified": [
+    "7.4.5"
+  ],
+  "starterVerified": [
+    "0.2.2"
+  ],
   "kitFiles": [
     "kit",
     "AGENTS.md",

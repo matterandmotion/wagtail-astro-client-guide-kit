@@ -5,38 +5,82 @@
   "description": "kit/checklist/*.json: the parts of the Wagtail admin, and what wagtail-astro-starter adds to it, that a website guide may need to cover.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["items"],
+  "required": [
+    "items"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
-    "about": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
+    "about": {
+      "type": "string"
+    },
     "verifiedAgainst": {
       "description": "The versions the items were checked against: Wagtail, wagtail-astro-starter (backend/pyproject.toml) and wagtail-headless-seo.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["wagtail"],
+      "required": [
+        "wagtail"
+      ],
       "properties": {
-        "wagtail": { "$ref": "#/$defs/versions" },
-        "starter": { "$ref": "#/$defs/versions" },
-        "wagtailHeadlessSeo": { "$ref": "#/$defs/versions" }
+        "wagtail": {
+          "$ref": "#/$defs/versions"
+        },
+        "starter": {
+          "$ref": "#/$defs/versions"
+        },
+        "wagtailHeadlessSeo": {
+          "$ref": "#/$defs/versions"
+        }
       }
     },
-    "verifiedBy": { "type": "string", "description": "How and when the items were checked." },
+    "verifiedBy": {
+      "type": "string",
+      "description": "How and when the items were checked."
+    },
     "items": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "area", "cover"],
+        "required": [
+          "id",
+          "title",
+          "area",
+          "cover"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
-          "title": { "type": "string" },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "title": {
+            "type": "string"
+          },
           "area": {
             "description": "Where it usually belongs in a guide.",
-            "enum": ["Getting started", "Languages", "Media", "Content", "Site-wide", "People", "Help"]
+            "enum": [
+              "Getting started",
+              "Languages",
+              "Media",
+              "Content",
+              "Site-wide",
+              "People",
+              "Help"
+            ]
           },
-          "docs": { "type": "string", "format": "uri" },
-          "since": { "$ref": "#/$defs/version", "description": "The first Wagtail version that has it." },
-          "until": { "$ref": "#/$defs/version", "description": "The first Wagtail version that no longer has it." },
+          "docs": {
+            "type": "string",
+            "format": "uri"
+          },
+          "since": {
+            "$ref": "#/$defs/version",
+            "description": "The first Wagtail version that has it."
+          },
+          "until": {
+            "$ref": "#/$defs/version",
+            "description": "The first Wagtail version that no longer has it."
+          },
           "appliesIf": {
             "type": "object",
             "additionalProperties": false,
@@ -48,19 +92,73 @@
               },
               "feature": {
                 "description": "A feature this admin has switched on (a key of profile.features).",
-                "enum": ["forms", "redirects", "searchPromotions", "workflows", "comments", "scheduledPublishing", "locking", "collections", "documents", "headless", "seo"]
+                "enum": [
+                  "forms",
+                  "redirects",
+                  "searchPromotions",
+                  "workflows",
+                  "comments",
+                  "scheduledPublishing",
+                  "locking",
+                  "collections",
+                  "documents",
+                  "headless",
+                  "seo"
+                ]
               },
               "has": {
                 "description": "The site has at least one of these.",
-                "enum": ["snippets", "settings", "formPages", "blockTypes", "redirects", "documents"]
+                "enum": [
+                  "snippets",
+                  "settings",
+                  "formPages",
+                  "blockTypes",
+                  "redirects",
+                  "documents"
+                ]
               },
               "fieldKind": {
                 "description": "Some field in model.json (or a field inside a block or a row) is of this kind (kit/lib/field-kinds.mjs).",
-                "enum": ["text", "textarea", "richText", "blocks", "image", "document", "page", "snippet", "integer", "number", "boolean", "date", "datetime", "time", "url", "email", "choice", "tags", "slug", "rows", "json", "file"]
+                "enum": [
+                  "text",
+                  "textarea",
+                  "richText",
+                  "blocks",
+                  "image",
+                  "document",
+                  "page",
+                  "snippet",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "date",
+                  "datetime",
+                  "time",
+                  "url",
+                  "email",
+                  "choice",
+                  "tags",
+                  "slug",
+                  "rows",
+                  "json",
+                  "file"
+                ]
               },
               "starterScreen": {
                 "description": "A screen wagtail-astro-starter adds, by its menu label (a name in profile.starterScreens). Settings screens are named as they appear under Settings: \"Images\" is Settings › Images, not the image library.",
-                "enum": ["Deployments", "Form submissions to review", "Go-live checklist", "Site status", "Search & social", "Organization", "AI & crawlers", "Navigation", "Footer", "Tracking & consent", "Images"]
+                "enum": [
+                  "Deployments",
+                  "Form submissions to review",
+                  "Go-live checklist",
+                  "Site status",
+                  "Search & social",
+                  "Organization",
+                  "AI & crawlers",
+                  "Navigation",
+                  "Footer",
+                  "Tracking & consent",
+                  "Images"
+                ]
               },
               "staging": {
                 "type": "boolean",
@@ -71,20 +169,45 @@
           "cover": {
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "description": "What an article about it should say."
           },
           "changes": {
             "type": "array",
-            "description": "What changed in which Wagtail version, newest first. A guide describes its site's version.",
+            "description": "What changed in which version, newest first: a Wagtail version, or a starter version for a change the starter brought. A guide describes its site's versions.",
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["version", "note"],
+              "required": [
+                "note"
+              ],
               "properties": {
-                "version": { "$ref": "#/$defs/version" },
-                "note": { "type": "string" }
-              }
+                "version": {
+                  "$ref": "#/$defs/version",
+                  "description": "The Wagtail version the change came in."
+                },
+                "starter": {
+                  "$ref": "#/$defs/version",
+                  "description": "The wagtail-astro-starter version the change came in."
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "version"
+                  ]
+                },
+                {
+                  "required": [
+                    "starter"
+                  ]
+                }
+              ]
             }
           }
         }
@@ -92,7 +215,16 @@
     }
   },
   "$defs": {
-    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
-    "versions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/version" } }
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/version"
+      }
+    }
   }
 }

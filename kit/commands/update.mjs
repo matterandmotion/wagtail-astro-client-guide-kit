@@ -13,14 +13,13 @@ import { applyUpdate, changelogSince, compareVersions, DEFAULT_REPOSITORY, diffB
 export const summary = "Bring this guide's kit to a newer version. Shows what would change; --apply does it.";
 export const usage = `Usage: npm run kit -- update [<version>] [--apply] [--from <folder>]
 
-Brings this guide's kit to a newer version, the latest release unless <version> (e.g. 0.3.0)
+Brings this guide's kit to a newer version, the latest release unless <version> (e.g. 0.2.0)
 names one. Without --apply it only shows what would change.
 
   --apply          make the changes, then run npm install if package.json changed
   --from <folder>  take the new kit from a copy of the kit's repo on this machine, not GitHub
-  --guide <folder> the guide to update (default: the one this kit is in). To update a guide
-                   made before 0.3.0, which has no update command yet, run the newer kit's
-                   command on it:
+  --guide <folder> the guide to update (default: the one this kit is in). To run a newer
+                   kit's command on a guide, for example when this one fails:
                      git clone --depth 1 https://github.com/matterandmotion/wagtail-astro-client-guide-kit ../kit-new
                      node ../kit-new/kit/bin/kit.mjs update --guide . --from ../kit-new
 
