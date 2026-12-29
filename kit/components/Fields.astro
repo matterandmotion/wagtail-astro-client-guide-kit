@@ -1,0 +1,169 @@
+---
+/**
+ * A table of fields, with their labels exactly as the admin shows them (from
+ * src/data/site/model.json, written by `npm run discover`). Names are the fields' names in
+ * model.json, not their labels.
+ *
+ *   <Fields pageType="pages.ArticlePage" />                         every field, tab by tab
+ *   <Fields pageType="pages.ArticlePage" tab="Content" />           one tab
+ *   <Fields pageType="pages.HomePage" group="Hero" />               one panel of fields
+ *   <Fields pageType="*" tab="Promote" />                           the fields every page type
+ *                                                                   shares, once for them all
+ *   <Fields snippet="pages.Person" />                               a snippet
+ *   <Fields setting="site_settings.TrackingSettings" />             a setting
+ *   <Fields block="call_to_action" />                               a block's fields
+ *   <Fields pageType="pages.FormPage" rows="form_fields" />         the fields of each row (or
+ *                                                                   the parts of a group field)
+ *   <Fields … only={['title', 'date']} />                           these, in this order
+ *   <Fields … from="date" to="excerpt" />                           a run of fields
+ *   <Fields … skip={['canonical_url']} />                           all but these
+ *   <Fields … notes={{ excerpt: 'Shown on the home page too.' }} />  your own notes, first in
+ *                                                                   the Notes column (HTML allowed)
+ *   <Fields … help={false} />                                       without the admin's help texts
+ *
+ * Unknown page types, snippets, settings, blocks, tabs, groups or fields stop the build, so the
+ * guide can't drift from the admin. Each table carries the coverage id of what it shows
+ * (data-item), which `npm run check` uses to see that every field is in a table.
+ */
+import { fieldTable } from '../lib/discover.mjs';
+import { featureWords, kindWords } from '../lib/field-kinds.mjs';
+
+type Field = {
+  name: string;
+  label: string;
+  kind: string;
+  required?: boolean;
+  helpText?: string;
+  maxLength?: number;
+  options?: { value: string; label: string }[];
+  multiple?: boolean;
+  target?: string | string[];
+  blockTypes?: string[];
+  minItems?: number;
+  maxItems?: number;
+  fields?: Field[];
+  features?: string[];
+  group?: string;
+  tab?: string | null;
+  default?: string | number | boolean;
+  permission?: string;
+  readOnly?: boolean;
+};
+
+interface Props {
+  pageType?: string;
+  snippet?: string;
+  setting?: string;
+  block?: string;
+  /** only this tab (its heading, as the admin shows it) */
+  tab?: string;
+  /** only the fields of this panel (its heading) */
+  group?: string;
+  /** show the fields of each row of this field (or the parts of this group field) instead */
+  rows?: string;
+  only?: string[];
+  from?: string;
+  to?: string;
+  /** fields to leave out */
+  skip?: string[];
+  /** extra words per field name, shown first in the Notes column (HTML allowed) */
+  notes?: Record<string, string>;
+  /** show the help text the admin gives each field (default: yes) */
+  help?: boolean;
+}
+
+const data = import.meta.glob<{ default: any }>('/src/data/site/*.json', { eager: true });
+const model = data['/src/data/site/model.json']?.default;
+if (!model) throw new Error('<Fields>: src/data/site/model.json is missing. Run: npm run site, then npm run discover');
+
+const { notes = {}, help = true, group, rows } = Astro.props;
+let table: { item: string; rows: string | null; fields: Field[] };
+try {
+  table = fieldTable(model, Astro.props);
+} catch (err) {
+  throw new Error(`<Fields>: ${(err as Error).message}`);
+}
+const { item, fields } = table;
+
+// a heading row whenever the tab or the panel changes, unless the table shows only one panel
+const tabs = new Set(fields.map((f) => f.tab ?? null));
+const section = (f: Field) => (group || rows ? '' : [tabs.size > 1 && f.tab ? `${f.tab} tab` : null, f.group].filter(Boolean).join(' › '));
+const rowsOut = fields.map((f, i) => ({ f, heading: section(f) !== (i ? section(fields[i - 1]) : '') ? section(f) : null }));
+
+const label = (collection: string, key: string, plural = false) => {
+  const entry = model[collection]?.[key];
+  return (plural ? entry?.menuLabel ?? entry?.labelPlural : entry?.label) ?? key;
+};
+
+/** Text ending in a full stop, unless it already ends in one (or another mark), inside quotes too. */
+const sentence = (text: string) => (/[.!?:]["”']?$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+
+/** The extra detail worth showing: choices, rows, limits, what a chooser picks, blocks. */
+function detail(f: Field) {
+  const bits: string[] = [];
+  if (f.options?.length) {
+    const labels = f.options.map((o) => o.label);
+    const separator = labels.some((l) => l.includes(',')) ? '; ' : ', ';
+    bits.push(labels.length <= 12 ? `Choices: ${labels.join(separator)}.` : `${labels.length} choices, from ${labels[0]} to ${labels.at(-1)}.`);
+  }
+  if (f.fields?.length) bits.push(`${f.kind === 'rows' ? 'Each row' : 'Its parts'}: ${f.fields.map((s) => s.label).join(', ')}.`);
+  const unit = f.kind === 'rows' ? 'rows' : 'blocks';
+  if (f.maxItems !== undefined && f.minItems) bits.push(`${f.minItems} to ${f.maxItems} ${unit}.`);
+  else if (f.maxItems !== undefined) bits.push(`At most ${f.maxItems} ${unit}.`);
+  else if (f.minItems) bits.push(`At least ${f.minItems} ${f.minItems === 1 ? unit.slice(0, -1) : unit}.`);
+  if (f.maxLength && f.maxLength < 255) bits.push(`Up to ${f.maxLength} characters.`);
+  const targets = Array.isArray(f.target) ? f.target : f.target ? [f.target] : [];
+  if (f.kind === 'page') {
+    bits.push(!targets.length || targets.includes('wagtailcore.Page') ? 'Any page.' : `Only ${targets.map((t) => label('pageTypes', t, true)).join(', ')}.`);
+  } else if (f.kind === 'snippet' || (f.kind === 'choice' && targets.length)) {
+    bits.push(`Chosen from ${targets.map((t) => label('snippets', t, true)).join(', ')}.`);
+  }
+  if (f.blockTypes?.length) bits.push(`Blocks: ${f.blockTypes.map((b) => model.blockTypes?.[b]?.label ?? b).join(', ')}.`);
+  if (f.features?.length) bits.push(`Formatting: ${featureWords(f.features).join(', ')}.`);
+  if (f.default === true) bits.push('Ticked to start with.');
+  else if (f.default !== undefined && f.default !== false) bits.push(sentence(`Starts as ${f.options?.find((o) => o.value === String(f.default))?.label ?? `"${f.default}"`}`));
+  if (f.readOnly) bits.push("Shown here, but can't be changed here.");
+  if (f.permission) bits.push(`Only for people with the "${f.permission}" permission.`);
+  return bits.join(' ');
+}
+---
+
+<table class="kit-fields" data-item={item} data-rows={rows}>
+  <thead>
+    <tr>
+      <th>Field in the admin</th>
+      <th>Kind</th>
+      <th>Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rowsOut.map(({ f, heading }) => (
+        <>
+          {heading && (
+            <tr class="kit-fields-section">
+              <th colspan="3">{heading}</th>
+            </tr>
+          )}
+          <tr data-field={f.name}>
+            <td>{f.label}</td>
+            <td>{kindWords(f)}</td>
+            <td>
+              {f.required && <strong>Required. </strong>}
+              {notes[f.name] && <Fragment set:html={`${notes[f.name]} `} />}
+              {help && f.helpText && <em class="kit-fields-help">{sentence(f.helpText)} </em>}
+              {detail(f)}
+            </td>
+          </tr>
+        </>
+      ))
+    }
+  </tbody>
+</table>
+
+<style is:global>
+  .kit-fields .kit-fields-section th {
+    font-weight: 600;
+    background: var(--sl-color-gray-6);
+  }
+</style>

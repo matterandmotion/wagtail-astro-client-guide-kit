@@ -1,0 +1,839 @@
+{
+  "$schema": "../schema/checklist.schema.json",
+  "about": "Every part of the Wagtail 7.4 admin, and of what wagtail-astro-starter adds to it, that a website guide may need to cover. `npm run coverage` adds the items that apply to a site to its coverage.json; `npm run check` makes sure each is documented or marked not applicable. `changes` say what differs between Wagtail versions: describe the site's own version, as its local copy shows it. What an item says about the starter (rebuilds, previews, upload limits, email) is true of starter 0.2.2; where an item names a setting, check the site's own value.",
+  "verifiedAgainst": {
+    "wagtail": ["7.4.5"],
+    "starter": ["0.2.2"],
+    "wagtailHeadlessSeo": ["0.1.0"]
+  },
+  "verifiedBy": "The source of Wagtail 7.4.5, wagtail-headless-seo 0.1.0 and wagtail-headless-preview 0.9.0; the wagtail-astro-starter 0.2.2 backend, frontend and docs/guides/editors.md; the Wagtail 7.0 to 7.4 release notes and the Wagtail user guide (2026-12-29). Not yet checked screen by screen in a running admin.",
+  "items": [
+    {
+      "id": "sign-in",
+      "title": "Signing in and out",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/getting-started/overview/",
+      "cover": [
+        "The admin's address: /admin/ on the CMS address, which is not the website's address",
+        "Sign in to Wagtail: email address and password, Remember me, Sign in",
+        "Log out, in the account menu at the bottom of the sidebar",
+        "A forgotten password: starter sites send no email from the admin, so there's no Forgotten password? link (profile signIn.passwordReset) and an administrator sets a new password in Settings › Users",
+        "Who to ask for an account"
+      ]
+    },
+    {
+      "id": "account-settings",
+      "title": "Your account and preferences",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/reference/account-settings/",
+      "cover": [
+        "Account, in the account menu at the bottom of the sidebar: the Profile and Notifications tabs",
+        "Name and Email, Profile picture, and Password (the current password, then the new one twice)",
+        "Locale: Preferred language (the admin's language, not the website's; profile adminLanguages) and Current time zone; setting the time zone makes dates and scheduled times show in your own time (the starter's server time is UTC)",
+        "Theme preferences: admin theme (System default, Light, Dark), contrast, density, and Keyboard shortcuts on or off",
+        "Notifications: the emails Wagtail can send about moderation and comments; starter sites send no email from the admin, so these settings change nothing"
+      ],
+      "changes": [
+        { "version": "7.3.0", "note": "Profile pictures that are too large are resized when uploaded." },
+        { "version": "7.1.0", "note": "Theme preferences gains Keyboard shortcuts, to turn Wagtail's own keyboard shortcuts off." }
+      ]
+    },
+    {
+      "id": "admin-tour",
+      "title": "Finding your way around the admin",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/find-your-way-around/",
+      "cover": [
+        "The sidebar as this site and each person's permissions have it: Pages, Images, Documents, Snippets, Forms, Deployments, Reports, Settings, Help; collapsing it (the [ key)",
+        "The dashboard: the counts of pages, images and documents, Your most recent edits, Your locked pages, Awaiting your review and Your pages and snippets in a workflow (when there are any), and the starter's Needs attention and Website deployment panels",
+        "The Staging banner at the top of every screen while the site is in staging",
+        "The breadcrumb at the top of each screen, and the page numbers under long lists",
+        "Help: Editor Guide (Wagtail's own guide), What's new in Wagtail 7.4, and Shortcuts (or the ? key)",
+        "That the website has no edit bar: to change a page, find it under Pages or with the search"
+      ],
+      "changes": [
+        { "version": "7.2.0", "note": "The ? key opens the keyboard shortcuts dialog and the / key jumps to the sidebar search." },
+        { "version": "7.1.0", "note": "The [ key collapses and expands the sidebar; the breadcrumb remembers whether it was open." },
+        { "version": "7.0.0", "note": "Lists show page numbers, to jump straight to any page of results." }
+      ]
+    },
+    {
+      "id": "field-kinds",
+      "title": "The kinds of field this site uses",
+      "area": "Getting started",
+      "cover": [
+        "Each kind of field the site's model uses, in the words the field tables use (kit/lib/field-kinds.mjs)",
+        "Required fields (marked *), the help text under a field, and character limits",
+        "Choosers: Choose an image, Choose a page, choosing a document or a snippet; searching and uploading in the chooser, choosing another, Clear choice, and Edit this image or Edit this page",
+        "How the website shows what is typed in each: line breaks, formatting, and what an empty field does"
+      ]
+    },
+    {
+      "id": "page-tree",
+      "title": "Pages and the page tree",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/concepts/pages/",
+      "cover": [
+        "The page tree: the home page and the pages under it, and how the tree makes each page's address",
+        "Pages in the sidebar: browsing the tree, and opening the list of a page's subpages",
+        "The list of subpages: the Title, Updated, Type and Status columns, the filters (Page type, Date updated, Owner, Edited by, Has child pages and others) and searching within a section",
+        "Each page's … menu (More options): Edit, View draft, View live, Add child page, Move, Copy, Delete, Unpublish, History, Sort menu order, as the person's permissions allow",
+        "Which page types can go where on this site, and the page types there can only be one of (model.json parents, children and maxCount)"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Add child page is hidden where no more subpages can be added because of the page types' limits." }
+      ]
+    },
+    {
+      "id": "adding-pages",
+      "title": "Adding a page",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Add child page on the parent page, and choosing the page type (with each type's description)",
+        "The title first: the page's slug (its address) is made from it",
+        "Saving a first draft, then previewing and publishing",
+        "Where a new page appears on the website: in its parent's listings, and in the menu only once it is added in Settings › Navigation (starter sites don't use Wagtail's Show in menus)"
+      ]
+    },
+    {
+      "id": "page-editor",
+      "title": "The page editor",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "The tabs: Content, Promote, and any others this site's page types have",
+        "The panel buttons on the right: Status, Comments, Checks and Preview, as this site has them",
+        "The Status panel: the page's status, Set schedule, Privacy, Locking, Usage (what links to the page) and View history",
+        "The bar at the bottom: Save draft, and the arrow beside it for Publish and the other actions",
+        "The … menu in the header: Move, Copy, Delete, Unpublish, History, Sort menu order",
+        "Long forms: the minimap (the ] key), Collapse all and Expand all",
+        "Validation errors: the message at the top, Go to the first error, and the marked fields in each tab"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Collapse all keeps its state when you switch tabs." },
+        { "version": "7.2.0", "note": "Validation errors come with a Go to the first error button, for errors in other tabs." },
+        { "version": "7.1.0", "note": "The ] key shows and hides the minimap." }
+      ]
+    },
+    {
+      "id": "rich-text",
+      "title": "Writing in a rich text field",
+      "area": "Getting started",
+      "appliesIf": { "fieldKind": "richText" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "The toolbar as each field offers it (the field tables list its features): headings, bold, italic, lists, links, a horizontal line",
+        "Typing / at the start of a line for a menu of what the field allows, such as Heading 2, Heading 3, Numbered list, Bulleted list, Link, Document, Image and Embed",
+        "Links: Internal link (a page), External link, Email link, Phone link, Anchor link, and links to documents; a link to a page that isn't live shows as plain text on the website",
+        "Images in text: Format (Full width, Left-aligned, Right-aligned), Alt text and Image is decorative, and what this site's design does with each format",
+        "Embeds: pasting a YouTube, Vimeo or other address; an embed the website can't fetch shows as a plain link",
+        "Pasting from Word or a web page: only the formatting the field allows is kept"
+      ]
+    },
+    {
+      "id": "blocks",
+      "title": "Building a page from blocks",
+      "area": "Getting started",
+      "appliesIf": { "fieldKind": "blocks" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Adding a block with + (Insert a block): the block chooser, its search, and block previews where the site has them",
+        "Move up, Move down, Drag, Duplicate and Delete on each block, and collapsing a block",
+        "Sections inside a block that start collapsed (a section named settings does), where this site groups a block's fields; the starter's own blocks have none",
+        "Which blocks this site offers where, and the fewest and most blocks a field takes (the field tables)"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "The block chooser lists block groups in the order the developers set." },
+        { "version": "7.3.0", "note": "A block's fields can be grouped into sections that fold; a section named settings starts folded." },
+        { "version": "7.1.0", "note": "Blocks with fields can be collapsed to a one-line summary; collapsed blocks always show their type." }
+      ]
+    },
+    {
+      "id": "lists-of-rows",
+      "title": "Lists of rows",
+      "area": "Getting started",
+      "appliesIf": { "fieldKind": "rows" },
+      "cover": [
+        "Adding a row (the Add button under the list), moving rows up and down, deleting a row",
+        "The fewest and most rows a list takes (the field tables say), such as a form page's at least one field"
+      ]
+    },
+    {
+      "id": "drafts",
+      "title": "Saving drafts",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/concepts/page-status/",
+      "cover": [
+        "Save draft: keeps the changes in the admin without changing the website",
+        "The status labels: draft, live, live + draft, scheduled, live + scheduled, in moderation, expired",
+        "Required fields: a draft can be saved with some still empty; everything is checked when you publish, schedule or submit to a workflow",
+        "Seeing a draft before publishing: Preview, or View draft in the page's … menu"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Drafts can be saved with required fields inside blocks still empty." },
+        { "version": "7.0.0", "note": "Drafts can be saved with required fields empty (fields such as dates and numbers still need a value); everything is checked on publish, schedule and submit to a workflow." }
+      ]
+    },
+    {
+      "id": "autosave",
+      "title": "Autosave",
+      "area": "Getting started",
+      "since": "7.3.0",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Changes to a page are saved as a draft a moment after you stop typing; the header shows Saving…, Saved or Autosave is paused",
+        "What pauses it (a validation error, or someone else saving the same page) and that it picks up again once that's sorted",
+        "A network error message: what it means and what to do",
+        "That an autosaved draft never changes the website: publishing does",
+        "Snippets and settings without drafts don't autosave (on starter sites: People and every setting)",
+        "Whether this site turns it off (WAGTAIL_AUTOSAVE_INTERVAL set to 0)"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Autosave copes better with network failures and with two people saving at once." }
+      ]
+    },
+    {
+      "id": "publishing",
+      "title": "Publishing",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Publish, under the arrow beside Save draft, and the message that confirms it (with View live)",
+        "Who may publish on this site (the groups' Publish permission), and what the others do instead (Submit to …, see workflows)",
+        "Publish this version, when reviewing an earlier version",
+        "That View live right after publishing can still show the old page until the website has been rebuilt (see website-updates)"
+      ]
+    },
+    {
+      "id": "website-updates",
+      "title": "When the website changes",
+      "area": "Getting started",
+      "appliesIf": { "feature": "headless" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#publishing-when-does-the-website-change",
+      "cover": [
+        "Publishing schedules a rebuild of the website: it waits about a minute after the last change, so changes made together go out together, and the rebuild takes a few minutes",
+        "Only the pages that changed are rebuilt; changing something shared (an image, a snippet, the menu, the footer, a setting) updates every page that uses it, and a menu, footer or settings change rebuilds every page",
+        "Saving a draft never changes the website",
+        "Following a rebuild in Deployments and in the dashboard's Website deployment panel"
+      ]
+    },
+    {
+      "id": "previews",
+      "title": "Previewing a page",
+      "area": "Getting started",
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#previews",
+      "cover": [
+        "Preview in the page editor (the Preview panel button, or Ctrl+P / ⌘P): the page as the website will show it, updated as you type",
+        "Preview in mobile size, tablet size and desktop size, Preview in new tab, and Refresh when it says Preview is out of date",
+        "On this site the preview comes from the website itself, with a small Preview badge; forms in it can't be sent and no analytics run",
+        "What a preview error page means (Preview failed, Preview not found, Preview is not set up) and what to do",
+        "View draft, in the page's … menu"
+      ]
+    },
+    {
+      "id": "content-checks",
+      "title": "The Checks panel",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/reference/content-checks/",
+      "cover": [
+        "The Checks panel button in the page editor: Content metrics (Words, Reading time, Readability), This data explained, and Issues found, with Show issue",
+        "On starter sites the panel finds nothing: its checks read the preview, which the website shows from its own address, so Words, Reading time and Readability stay at \"-\" and Issues found at 0 (checked on Wagtail 7.4.5 with starter 0.2.2). Say so, or mark the item not applicable, unless this site's local copy shows more",
+        "Where it would run: the empty meta description check flags pages without a Meta description of their own, although this site then uses the page's intro or excerpt or the default description"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Issues are marked in the preview, and a new check flags an empty meta description." },
+        { "version": "7.2.0", "note": "Content metrics add a Readability score and an explanation (This data explained), and are worked out without opening the preview." }
+      ]
+    },
+    {
+      "id": "scheduling",
+      "title": "Publishing later, and taking down on a date",
+      "area": "Getting started",
+      "appliesIf": { "feature": "scheduledPublishing" },
+      "docs": "https://guide.wagtail.org/en/concepts/scheduled-publishing/",
+      "cover": [
+        "Status panel › Set schedule: Go-live date/time and Expiry date/time, then Schedule to publish",
+        "The scheduled and live + scheduled statuses, Edit schedule, and Cancel scheduled publish (in History, or in the message at the top of the editor)",
+        "Expiry: the page is unpublished at that time (the expired status)",
+        "Times are in your own time zone (Account › Locale); on this site a scheduled change reaches the website within about five minutes of the time set, followed by a rebuild"
+      ],
+      "changes": [
+        { "version": "7.3.0", "note": "Publish keeps its label when the go-live date has already passed." },
+        { "version": "7.0.0", "note": "Publish becomes Schedule to publish when a go-live date is set." }
+      ]
+    },
+    {
+      "id": "unpublish-delete",
+      "title": "Taking a page off the site",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Unpublish, with its subpages if you tick the box: the page stays in the admin as a draft",
+        "Delete: the page and all its subpages are gone for good (there's no trash); the confirmation says what uses the page, and removing ten or more pages asks you to type the admin's name (profile adminTitle)",
+        "On this site the page leaves the website with the next rebuild; menu items pointing to it disappear and links to it in text become plain text",
+        "Adding a redirect for a removed page that people still visit (Settings › Redirects)",
+        "Pages this site needs that must never be unpublished or deleted (the home page, pages the design links to)"
+      ]
+    },
+    {
+      "id": "move-copy",
+      "title": "Moving, copying and ordering pages",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Move: choosing the new parent (only where the page type is allowed); the page and its subpages get new addresses",
+        "Moving a page, or publishing a new slug, adds redirects from the old addresses (Settings › Redirects marks them as created automatically)",
+        "Copy: New title, New slug, New parent page, Copy subpages, Publish copies, and Alias (a copy that keeps following the original; usually left off)",
+        "Sort menu order: dragging pages into order under their parent, and whether this site's website uses that order anywhere (the starter's own page types don't)"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Copying a page needs permission on the page being copied, not only on the new parent." },
+        { "version": "7.1.0", "note": "The message after copying a page has an Edit button." }
+      ]
+    },
+    {
+      "id": "page-address",
+      "title": "A page's address",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "The Slug (Promote tab), made from the title on a new page; on this site plain letters without accents, digits, hyphens and underscores only",
+        "Changing a published page's slug changes its address and its subpages' addresses, and adds a redirect from the old ones",
+        "Addresses the website keeps for itself, which no page directly under the home page can take: api, media, cdn-cgi, 404, 500, and anything starting with _",
+        "Two pages under the same parent can't have the same slug"
+      ]
+    },
+    {
+      "id": "page-privacy",
+      "title": "Private pages",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Status panel › Privacy: Change privacy, and that it applies to every subpage too",
+        "On this site anything but public takes the page and its subpages off the website altogether: the website has no password or sign-in pages",
+        "A private page also disappears from the menus and from links on other pages"
+      ]
+    },
+    {
+      "id": "revisions",
+      "title": "History and earlier versions",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "History, in the page's … menu or View history in the Status panel: every save, publish, move and other action, who did it and when, with filters",
+        "On each saved version: Preview, Review this version, Compare with previous version, Compare with current version",
+        "Going back: Review this version, then Replace current draft or Publish this version",
+        "Reports › Site history, for changes across the whole site"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "History and comparing versions need permission to edit the page." },
+        { "version": "7.3.0", "note": "Comparing versions shows block content as structured content." }
+      ]
+    },
+    {
+      "id": "concurrent-editing",
+      "title": "Two people on the same page",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "The pictures in the header of other people who have the page open (Currently viewing, Currently idle)",
+        "Someone has unsaved changes, or saved a new version: View latest version, or Continue, which overwrites their changes",
+        "Agreeing who edits what, or locking the page (see edit-locks)"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Shows more clearly which other people are active or idle on the page." }
+      ]
+    },
+    {
+      "id": "edit-locks",
+      "title": "Locking a page",
+      "area": "Getting started",
+      "appliesIf": { "feature": "locking" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Status panel › Locking: Lock, to stop others editing the page, and Unlock",
+        "The Page locked button others see instead of Save draft",
+        "Your locked pages on the dashboard, and Reports › Locked pages for people who may unlock any page",
+        "Who may lock and unlock on this site (the groups' Lock and Unlock permissions)"
+      ]
+    },
+    {
+      "id": "editorial-comments",
+      "title": "Comments for colleagues",
+      "area": "Getting started",
+      "appliesIf": { "feature": "comments" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
+      "cover": [
+        "Add comment beside a field, and on selected text in a rich text field",
+        "The Comments panel: every thread on the page, Reply, Edit, Delete, Resolve",
+        "Comments are kept when the page is saved (Save draft or Publish), and visitors never see them",
+        "Comment notifications: starter sites send no email from the admin, so turning them on changes nothing"
+      ]
+    },
+    {
+      "id": "workflows",
+      "title": "Approval before publishing (workflows)",
+      "area": "Getting started",
+      "appliesIf": { "feature": "workflows" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/configure-workflows-for-moderation/",
+      "cover": [
+        "Whether pages on this site go through a workflow, and which (profile workflows; a new Wagtail site has Moderators approval on every page: the Editors group submits, the Moderators group publishes)",
+        "Submit to … under the arrow beside Save draft, the in moderation status, and the workflow's progress in the Status panel",
+        "For reviewers: Awaiting your review on the dashboard, then Approve and Publish, Approve with comment and Publish, or Request changes",
+        "Resubmitting after changes, Cancel workflow, Restart workflow",
+        "That nobody gets an email about it on starter sites: reviewers check their dashboard",
+        "Settings › Workflows and Workflow tasks, for administrators; Reports › Workflows and Workflow tasks"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Submit to … names the workflow when creating a page, and people with permission can cancel a task in progress." }
+      ]
+    },
+    {
+      "id": "bulk-actions",
+      "title": "Changing many items at once",
+      "area": "Getting started",
+      "cover": [
+        "Ticking items in a list, or all of them, and the bar of actions that appears at the bottom",
+        "Pages: Move, Publish, Unpublish, Delete; images and documents: Add to collection, Tag, Delete; users: Assign role, Set active state, Delete; snippets: Delete",
+        "Deleting ten or more pages asks you to type the admin's name (profile adminTitle) to confirm"
+      ],
+      "changes": [
+        { "version": "7.3.0", "note": "The list keeps its search and filters after a bulk action." },
+        { "version": "7.1.0", "note": "Deleting many pages at once asks you to type to confirm." }
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Finding pages, images and documents",
+      "area": "Getting started",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/find-your-way-around/",
+      "cover": [
+        "The search at the top of the sidebar (the / key): it searches pages, and the results offer Images and Documents too",
+        "Search all pages… on the dashboard",
+        "Searching and filtering within a list: pages, images, documents, snippets, users, redirects",
+        "What the search looks at: titles and the text of pages"
+      ]
+    },
+    {
+      "id": "translations",
+      "title": "Languages and translating",
+      "area": "Languages",
+      "appliesIf": { "multilingual": true },
+      "docs": "https://docs.wagtail.org/en/v7.4/advanced_topics/i18n.html",
+      "cover": [
+        "The languages this site has (Settings › Locales) and which one is the default",
+        "Translating a page as this site does it: Translate in the page's menu, or the site's translation editor; a translation starts as a draft",
+        "Switching between a page's languages in the Status panel, and the Locale filter in lists and choosers",
+        "What each language has of its own (pages, translatable snippets) and what exists once for the whole site (settings such as Navigation, Footer and Search & social, unless this site splits them)",
+        "Publishing each language, and what visitors see when a page has no translation"
+      ]
+    },
+    {
+      "id": "images",
+      "title": "The image library",
+      "area": "Media",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-images/",
+      "cover": [
+        "Images in the sidebar: grid or list layout, searching, and the filters (collection, tag, usage count)",
+        "Add an image: dragging in several files at once, Add to collection, then a title, description and tags for each; the warning when an image is a duplicate",
+        "Editing an image: Title, File (a new file keeps every use of the image), Description, Collection, Tags, Focal point, Usage, Delete",
+        "Choosing an image in a page (Choose an image): searching, uploading in the chooser, grid or list layout",
+        "Changing an image updates every page that shows it, and deleting one removes it from them: check Usage first"
+      ],
+      "changes": [
+        { "version": "7.2.0", "note": "Lists can be filtered by usage count; the image chooser has grid and list layouts." },
+        { "version": "7.1.0", "note": "The image library has grid and list layouts, and the list shows each image's file name, collection, date and usage count. The multiple uploader only offers image files." }
+      ]
+    },
+    {
+      "id": "describing-images",
+      "title": "Describing and framing images",
+      "area": "Media",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-images/",
+      "cover": [
+        "Description: what the image shows, for people who can't see it; on this site it is the image's alt text unless an image block gives its own (Alternative text), and an image without one gets no alt text (the title isn't used); in rich text the Alt text box starts from the description, or the title when there's none",
+        "The reminder to add a description after uploading",
+        "Focal point: dragging a box over what matters, Remove focal area; the website crops around it (cards, social images)",
+        "Title and tags: for finding images in the admin; visitors don't see them"
+      ]
+    },
+    {
+      "id": "preparing-images",
+      "title": "Preparing images for upload",
+      "area": "Media",
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#images-and-documents",
+      "cover": [
+        "This site's limits (profile uploads.imageMaxSide, imageMaxBytes and imageFormats): on the starter at most 2560 × 2560 pixels and 20 MB, as JPEG, PNG, WebP, AVIF or GIF (no SVG or HEIC)",
+        "What happens to a bigger image: it is refused, and the message links to a resizing tool (uploads.imageResizeTool, by default the Image Optimizer); resize it there and upload it again",
+        "Why: the website never shows anything bigger, and makes every smaller size it needs itself",
+        "Good sizes and shapes for this site's layouts (hero, cards, galleries), with what matters near the middle or the focal point",
+        "Photos saved as PNG are often too big: save them as JPEG or WebP"
+      ]
+    },
+    {
+      "id": "documents",
+      "title": "Documents",
+      "area": "Media",
+      "appliesIf": { "feature": "documents" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-documents/",
+      "cover": [
+        "Documents in the sidebar: searching, the filters (collection, tag, usage count) and how often each document is used",
+        "Add a document (several at once), Title, Collection, Tags, a new file, Delete",
+        "This site's limits (profile uploads.documentFormats and documentMaxBytes): on the starter PDF, DOCX, XLSX, PPTX, KEY, ODT, RTF, TXT, CSV or ZIP files up to 50 MB",
+        "Linking to a document from text, link fields and menus; every document is public at its address on the website"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Document uploads can have a size limit (WAGTAILDOCS_MAX_UPLOAD_SIZE; 50 MB on starter sites)." },
+        { "version": "7.2.0", "note": "Lists can be filtered by usage count." },
+        { "version": "7.1.0", "note": "The list shows how often each document is used." }
+      ]
+    },
+    {
+      "id": "collections",
+      "title": "Collections",
+      "area": "Media",
+      "appliesIf": { "feature": "collections" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-collections/",
+      "cover": [
+        "Settings › Collections: Add a collection, putting one inside another, renaming",
+        "Moving images and documents between collections (Add to collection, or the Collection field)",
+        "Which groups may add, edit or choose files in which collection (Settings › Groups)",
+        "Privacy on a collection doesn't hide its files on this site: every image and document is public at its address",
+        "A collection has to be empty before it can be deleted"
+      ]
+    },
+    {
+      "id": "snippets",
+      "title": "Snippets",
+      "area": "Content",
+      "appliesIf": { "has": "snippets" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-snippets/",
+      "cover": [
+        "Where this site's snippet types are: under Snippets (such as People on the starter), or in the sidebar on their own",
+        "The list: searching, filters, Add, each row's actions, and Sort item order to drag items into order where the snippet type has an order (model.json orderable)",
+        "Editing and deleting one, Usage (where it's used), and History",
+        "Choosing a snippet in a page; changing a snippet updates every page that shows it",
+        "Snippet types with drafts, previews or locking, where this site gives them those: they save, publish and lock like pages"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Lists show the labels of choices instead of their stored values." },
+        { "version": "7.2.0", "note": "Snippet types with an order can be put in order by drag and drop (Sort item order)." },
+        { "version": "7.0.0", "note": "Snippets in the sidebar lists only the snippet types that have no menu item of their own." }
+      ]
+    },
+    {
+      "id": "forms",
+      "title": "Form pages",
+      "area": "Content",
+      "appliesIf": { "has": "formPages" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-forms/",
+      "cover": [
+        "A form page's fields as this site has them: intro, Form fields, the submit button's label, the thank-you text, and Email notification (To address, Subject)",
+        "Each form field: Label, Help text, Field type (Single line text, Multi-line text, Email, Number, URL, Checkbox, Checkboxes, Drop down, Multiple select, Radio buttons, Date, Date/time, Hidden field), Required, Choices, Default value",
+        "A form needs at least one field before it can be published",
+        "A new or changed form reaches the website with the next rebuild after it is published",
+        "To address: who gets the notification email (several addresses separated by commas); addresses the website can't send to are refused, or listed under Needs attention",
+        "What visitors see: the spam check, the thank-you text; and that a form can't be sent from a preview"
+      ]
+    },
+    {
+      "id": "form-submissions",
+      "title": "Form submissions",
+      "area": "Content",
+      "appliesIf": { "has": "formPages" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#forms",
+      "cover": [
+        "How a submission arrives: the website sends the notification email at once and stores the submission in the admin shortly after, so it can show up there a little later than the email",
+        "Forms in the sidebar: each form page with its submissions, also linked from the form page (Total submissions, Latest submission)",
+        "The submissions list: Date from and Date to, Download XLSX and Download CSV, deleting submissions",
+        "Changing a form's fields affects new submissions only (see form-review for those already on their way)",
+        "Submissions are personal data: who on this site can see them, and when to delete them"
+      ],
+      "changes": [
+        { "version": "7.4.0", "note": "Submissions can only be deleted on form pages you have access to." }
+      ]
+    },
+    {
+      "id": "form-review",
+      "title": "Form submissions to review",
+      "area": "Content",
+      "appliesIf": { "starterScreen": "Form submissions to review" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#forms",
+      "cover": [
+        "Reports › Form submissions to review, and the count under Needs attention on the dashboard",
+        "Why a submission lands there: it arrived after its form changed (Does not match the form as it is now), was unpublished (The form page is not live) or was deleted (The form page no longer exists)",
+        "Its data as the visitor sent it, and contacting the visitor if needed",
+        "Mark as reviewed: deletes this copy; the submission stays under Forms, unless its form was deleted (then this was the only copy)"
+      ]
+    },
+    {
+      "id": "seo-fields",
+      "title": "Search engine and sharing details of a page",
+      "area": "Site-wide",
+      "appliesIf": { "feature": "seo" },
+      "docs": "https://github.com/matterandmotion/wagtail-headless-seo#readme",
+      "cover": [
+        "Promote › For search engines: Slug, Title tag and Meta description, with character counters and the Search result preview",
+        "Promote › For social media: Social title, Social description and Social image (cropped to 1200 × 630 around its focal point), with the Social media preview",
+        "Promote › Indexing: Show in search results (unticked also leaves the sitemap and llms.txt), Let search engines follow links, Canonical URL (only for a page that duplicates another)",
+        "What the site uses when they're empty: the title template from Settings › Search & social, the page's intro or excerpt or the default description, the page's main image or the default share image"
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Site settings",
+      "area": "Site-wide",
+      "appliesIf": { "has": "settings" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#settings",
+      "cover": [
+        "Settings in the sidebar: which settings screens this site has and what each controls (profile settings)",
+        "Saving a setting: it reaches the website with the next rebuild, which rebuilds every page",
+        "Who may change each setting on this site (Settings › Groups)"
+      ]
+    },
+    {
+      "id": "navigation",
+      "title": "The menu and the footer links",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Navigation" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#settings",
+      "cover": [
+        "Settings › Navigation: Main menu items (a page, a document or an external link, with a label) and their Sub-menu links (one level)",
+        "Footer links",
+        "Choosing only one of a page, a document or an external link (https://, http://, mailto: or tel:); external links need a label, and an empty label uses the page's or document's title",
+        "A menu item whose page isn't live (unpublished, private or deleted) disappears from the website's menu",
+        "Putting items in order, and that a change rebuilds every page"
+      ]
+    },
+    {
+      "id": "footer",
+      "title": "The footer",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Footer" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#settings",
+      "cover": [
+        "Settings › Footer: Footer text (bold, italic, links and links to documents) and Social profiles",
+        "A social profile: the platform (Instagram, Facebook, LinkedIn, X (Twitter), YouTube and others) and its Profile address (a web address)"
+      ]
+    },
+    {
+      "id": "search-social",
+      "title": "Search and social settings",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Search & social" },
+      "docs": "https://github.com/matterandmotion/wagtail-headless-seo#readme",
+      "cover": [
+        "Settings › Search & social: Title template (with {page_title} and {site_name}) and Home page title template",
+        "Default description and Default share image, for pages without their own",
+        "X (Twitter) username, and the verification codes for Google Search Console, Bing Webmaster Tools and Facebook (the website shows them only once it is live)",
+        "That a change here rebuilds every page"
+      ]
+    },
+    {
+      "id": "organization",
+      "title": "Who runs the site (Organization)",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Organization" },
+      "docs": "https://github.com/matterandmotion/wagtail-headless-seo#readme",
+      "cover": [
+        "Settings › Organization: Identity (Type, Name, Legal name, Alternate name, Description, Logo, Founding date), Contact and Address",
+        "Local business (latitude and longitude, opening hours, price range), used only for local business types",
+        "Profiles elsewhere",
+        "Where it's used: in what search engines and AI assistants read about the site, not on the pages themselves (unless this site's design shows it)"
+      ]
+    },
+    {
+      "id": "ai-crawlers",
+      "title": "Search engines, AI and crawlers",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "AI & crawlers" },
+      "docs": "https://github.com/matterandmotion/wagtail-headless-seo#readme",
+      "cover": [
+        "Settings › AI & crawlers: Allow AI search and answer bots (on to begin with) and Allow AI training bots (off to begin with)",
+        "Content signals: Publish content signals, and Search, AI input and AI training",
+        "Paths to keep crawlers out of, one per line",
+        "llms.txt: the Summary and Details AI assistants read",
+        "That while the site is in staging every page tells search engines not to index it, whatever is set here"
+      ]
+    },
+    {
+      "id": "tracking",
+      "title": "Analytics and the consent banner",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Tracking & consent" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#settings",
+      "cover": [
+        "Settings › Tracking & consent: Google Analytics 4 measurement ID (G-…), Google Tag Manager container ID (GTM-…), Meta Pixel ID (digits only)",
+        "Setting GA4 both here and inside Google Tag Manager counts every visit twice",
+        "Consent banner: Show a consent banner, Banner message, Accept button, Decline button, Privacy policy page; with it on, tracking starts only after a visitor accepts",
+        "Tracking never runs in staging or in previews",
+        "Only these IDs: the admin can't add other scripts"
+      ]
+    },
+    {
+      "id": "image-settings",
+      "title": "Image quality",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Images" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#settings",
+      "cover": [
+        "Settings › Images: Image quality for resized images, from 50 to 100 (85 suits most sites); higher looks better but loads slower",
+        "That a change rebuilds every page"
+      ]
+    },
+    {
+      "id": "redirects",
+      "title": "Redirects",
+      "area": "Site-wide",
+      "appliesIf": { "feature": "redirects" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-redirects/",
+      "cover": [
+        "Settings › Redirects: the list, searching it, and the redirects made automatically when a page moves or its slug changes",
+        "Add redirect: Redirect from, Permanent (recommended), and Redirect to a page or Redirect to any URL",
+        "Import redirects from a CSV, TSV or XLSX file",
+        "On this site a live page always wins over a redirect from its address, addresses the website uses itself can't be redirected, and Deployments lists the redirects the website ignores, with the reason",
+        "At most 2,000 redirects: more stops the website from being rebuilt"
+      ]
+    },
+    {
+      "id": "search-promotions",
+      "title": "Promoted search results",
+      "area": "Site-wide",
+      "appliesIf": { "feature": "searchPromotions" },
+      "docs": "https://guide.wagtail.org/en/how-to-guides/promote-search-results/",
+      "cover": [
+        "Settings › Promoted search results: the pages to show first for a search term",
+        "Whether this site's website has a search that uses them"
+      ]
+    },
+    {
+      "id": "deployments",
+      "title": "Deployments: following the website's rebuilds",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Deployments" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#deployments",
+      "cover": [
+        "Deployments in the sidebar: Requested, Reason, Status, Finished and Build for recent rebuilds",
+        "What each status means: Scheduled, Triggering, Queued, Building, Merged into a queued build, Waiting to retry, Included in a newer deployment, Succeeded, Failed, Could not trigger, Status unknown, Cancelled, Skipped",
+        "Rebuild now (without waiting) and Full rebuild (every page, when something looks out of date), and who has them (Can trigger site rebuilds)",
+        "On the dashboard: Website deployment, and The website was not updated under Needs attention when the last rebuild failed",
+        "Form notification addresses the website ignores, and Redirects the website ignores, further down the page",
+        "When to tell the developers: Failed, Could not trigger, Status unknown, or the warning that build results are not tracked"
+      ]
+    },
+    {
+      "id": "staging",
+      "title": "Before the site goes live (staging)",
+      "area": "Site-wide",
+      "appliesIf": { "staging": true },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#staging-and-going-live",
+      "cover": [
+        "The Staging banner: the site runs on a test address, every page is hidden from search engines and no analytics run",
+        "Entering all the content now: the site goes live as it is",
+        "Settings › Go-live checklist, and who goes live (see go-live)"
+      ]
+    },
+    {
+      "id": "go-live",
+      "title": "Going live, and the site's status",
+      "area": "Site-wide",
+      "appliesIf": { "starterScreen": "Go-live checklist" },
+      "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#staging-and-going-live",
+      "cover": [
+        "Settings › Go-live checklist: what's done and what's missing; the Required checks must pass before Go live works, the others are recommendations; Fix opens the right setting",
+        "The checks: Production URL is set, The website is rebuilt after changes, Build results are tracked (required); Organization name is set, Default description is set, Default share image is set, Previews open on the production domain, Analytics are set up (recommended)",
+        "Go live: lets search engines index the site, turns on analytics, rebuilds every page and then tells search engines about every page",
+        "Return to staging: hides the site from search engines again",
+        "Settings › Site status: the status (changed only on the checklist), the Production URL and the IndexNow key",
+        "Who sees the checklist (people allowed to change Site status), and which checks are for the developers"
+      ]
+    },
+    {
+      "id": "backups",
+      "title": "Backups",
+      "area": "Site-wide",
+      "cover": [
+        "There's no backup screen in the admin, and a deleted page can't be brought back from it",
+        "Who looks after backups for this site: starter servers back up the database every night, and uploaded images and documents are stored separately (ask the developers how they are kept)",
+        "Restoring a backup brings the whole site back to that day and loses later changes: ask the developers"
+      ]
+    },
+    {
+      "id": "reports",
+      "title": "Reports",
+      "area": "Site-wide",
+      "docs": "https://guide.wagtail.org/en/concepts/reports/",
+      "cover": [
+        "Reports in the sidebar, as each person's permissions show it: Locked pages, Workflows and Workflow tasks, Site history, Aging pages, Page types usage, and the starter's Form submissions to review",
+        "Site history: every action across the site, by whom and when, with filters",
+        "Aging pages: pages nobody has changed for a long time",
+        "Download XLSX and Download CSV"
+      ]
+    },
+    {
+      "id": "users",
+      "title": "People and their accounts",
+      "area": "People",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-users-and-roles/",
+      "cover": [
+        "Settings › Users: the list, searching it, and Add a user",
+        "A user's Account tab (Email, First Name, Last Name, Password, Password confirmation) and Roles tab (Administrator, the groups)",
+        "Setting a new password for someone, since the admin sends no email on starter sites, and telling them their password safely",
+        "Turning an account off instead of deleting it (the active box when editing someone, or Set active state), and deleting",
+        "Who should be an Administrator (full access to every setting and person)"
+      ],
+      "changes": [
+        { "version": "7.1.0", "note": "The list shows whether each account is active with a tick or a cross." }
+      ]
+    },
+    {
+      "id": "groups",
+      "title": "What each group may do",
+      "area": "People",
+      "docs": "https://guide.wagtail.org/en/how-to-guides/manage-users-and-roles/",
+      "cover": [
+        "Settings › Groups: the groups this site uses (profile groups; Wagtail starts with Editors and Moderators), and Add a group",
+        "Page permissions on parts of the page tree: Add, Edit, Publish, Bulk delete, Lock, Unlock (Editors start without Publish, Moderators with it)",
+        "Permissions for images and documents in each collection, for snippets and for each setting",
+        "The website's own permissions: seeing Deployments, Can trigger site rebuilds, and the form submissions to review (starter sites give them to Editors and Moderators)",
+        "Who sees Settings › Go-live checklist: people allowed to change Site status (only administrators, unless a group is given it)"
+      ]
+    },
+    {
+      "id": "developer-areas",
+      "title": "Areas for the site's developers",
+      "area": "Help",
+      "cover": [
+        "What Settings › Sites, Settings › Workflow tasks, the groups' permissions and the Production URL in Settings › Site status are for",
+        "Warnings meant for the developers: build results are not tracked, Wagtail upgrade available, and the go-live checks about rebuilds",
+        "That changing these can break the site: leave them to the developers"
+      ]
+    },
+    {
+      "id": "whats-fixed",
+      "title": "What's fixed in the design",
+      "area": "Help",
+      "cover": [
+        "What visitors see that the admin can't change (fixed words, the layout, the page-not-found page, how lists are ordered)",
+        "Wagtail features this site doesn't use: Show in menus (the menu is in Settings › Navigation), page order where the design ignores it, notification emails, password-protected pages",
+        "Who to ask for a change in the site's code"
+      ]
+    },
+    {
+      "id": "troubleshooting",
+      "title": "When something doesn't look right",
+      "area": "Help",
+      "cover": [
+        "A change that doesn't show: wait for the rebuild, check Deployments, then Full rebuild",
+        "View live right after publishing shows the old page, or Page not found for a new one, until the rebuild is done",
+        "An image is refused: too large (resize it) or a format the site doesn't take",
+        "A menu item or link vanished: its page was unpublished, made private or deleted",
+        "Form emails not arriving: Needs attention on the dashboard, the form's To address, and the submissions under Forms",
+        "A preview shows an error page instead of the page",
+        "Page not found after changing an address: the redirect, and the rebuild",
+        "Who to ask, and what to tell them: the page's address, what you expected, what happened, a screenshot"
+      ]
+    }
+  ]
+}
