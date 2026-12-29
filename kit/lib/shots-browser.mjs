@@ -107,6 +107,25 @@ export function hideFloating() {
 }
 
 /**
+ * Readies a side panel for its shot: hides the grip that resizes the panels (it sits on the
+ * panel's left edge), and shortens a preview that reaches below the window, so what the website
+ * pins to the bottom of its window (the starter's Preview badge) shows whole. Run again after the
+ * window's height changes.
+ */
+export function preparePanel() {
+  for (const grip of document.querySelectorAll('.form-side__resize-grip-container')) grip.style.setProperty('visibility', 'hidden', 'important');
+  const frame = document.querySelector('[data-kit-target] iframe');
+  if (!frame) return null;
+  frame.style.removeProperty('height');
+  const r = frame.getBoundingClientRect();
+  if (r.bottom <= innerHeight || !frame.offsetHeight) return null;
+  // a device-size preview is scaled down with a transform: its height is in unscaled pixels
+  const scale = r.height / frame.offsetHeight;
+  frame.style.setProperty('height', `${Math.floor((innerHeight - r.top - 8) / scale)}px`, 'important');
+  return { before: Math.round(r.bottom), after: Math.round(frame.getBoundingClientRect().bottom) };
+}
+
+/**
  * The rectangle around the marked parts, after scrolling the first one near the top of the
  * window (block "start") or to its middle ("center"). For a side panel (`panel`), the panel as it
  * stands, down to the end of what it shows; `fits` is false while something in it still scrolls.

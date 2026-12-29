@@ -16,9 +16,9 @@ start (the default)
      is only read), when the commit changed; a new commit starts a fresh database;
   2. installs the backend's Python and packages (uv sync --frozen) and the frontend's
      packages (pnpm install --frozen-lockfile), when they changed;
-  3. on a fresh database: migrates it, adds the content (sample/content.json with
-     sample/media/, else the website's demo content, if it has a seed_demo command), runs
-     sample/local-data.py (if any), adds the local admin user and runs manage.py tick;
+  3. on a fresh database: migrates it, adds the local admin user, adds the content
+     (sample/content.json with sample/media/, else the website's demo content, if it has a
+     seed_demo command), runs sample/local-data.py (if any) and runs manage.py tick;
      a changed sample also starts a fresh database;
   4. starts the Wagtail backend (runserver) on 127.0.0.1:<site.backendPort> and the Astro
      frontend (astro dev) on localhost:<site.port>, without Cloudflare, database, email or

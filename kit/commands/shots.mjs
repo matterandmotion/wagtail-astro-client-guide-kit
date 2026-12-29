@@ -10,7 +10,7 @@ import { readKitJson } from '../lib/backend.mjs';
 import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
 import { assertLocal } from '../lib/local.mjs';
 import { ensureSite, publicHosts, runDjangoScript } from '../lib/local-site.mjs';
-import { HIDE_DEV_TOOLBAR, hideFloating, loadWholePage, mark, markedRect, markPart, postPreview, settled, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
+import { HIDE_DEV_TOOLBAR, hideFloating, loadWholePage, mark, markedRect, markPart, postPreview, preparePanel, settled, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
 
 export const summary = 'Take the screenshots listed in shots/*.mjs from the local copy.';
 export const usage = `Usage: npm run shots [-- <group>[:<prefix>] ...] [--list]
@@ -110,7 +110,8 @@ const RENAMED = { entry: 'page, pageType or snippet', signedIn: 'preview (a page
 export const kindOf = (shot) => shot.kind ?? (shot.preview !== undefined ? 'site' : 'admin');
 
 /** Whether a shot needs Wagtail's preview check (the one write shots let through). */
-export const usesPreview = (shot) => (kindOf(shot) === 'site' ? shot.preview !== undefined : typeof shot.panel === 'string' && shot.panel.trim().toLowerCase() === 'preview');
+// the Checks panel runs its checks on the preview, so it needs Wagtail's preview check too
+export const usesPreview = (shot) => (kindOf(shot) === 'site' ? shot.preview !== undefined : typeof shot.panel === 'string' && ['preview', 'checks'].includes(shot.panel.trim().toLowerCase()));
 
 const isRef = (v) => (typeof v === 'string' && v.startsWith('/')) || Number.isInteger(v) || (typeof v === 'string' && /^\d+$/.test(v));
 const isModel = (v) => typeof v === 'string' && /^[\w]+\.[\w]+$/.test(v);
@@ -284,6 +285,11 @@ export async function run(args) {
   if (problems.length) throw new KitError(`These shots can't be taken as written:\n${problems.map((p) => `  ${p}`).join('\n')}\n(npm run kit -- help shots lists what each shot takes)`);
 
   const site = await ensureSite(config);
+  const profileFile = join(ROOT, 'src', 'data', 'site', 'profile.json');
+  const discovered = existsSync(profileFile) ? JSON.parse(readFileSync(profileFile, 'utf8')).siteCommit : null;
+  if (discovered && site.commit && discovered !== site.commit) {
+    console.warn(`warning: discovery describes the website at ${discovered.slice(0, 12)}, but these shots come from ${site.commit.slice(0, 12)}. Run npm run discover, or set site.ref back to the commit the guide documents.`);
+  }
   const backend = new URL(site.backendUrl).origin;
   const frontend = new URL(site.frontendUrl).origin;
   assertLocal(backend);
@@ -453,6 +459,10 @@ export async function run(args) {
     for (h of [height, ...[1600, 2600, 4000].filter((x) => x > height)]) {
       await page.setViewportSize({ width, height: h });
       await page.waitForTimeout(350);
+      if (panel) {
+        await page.evaluate(preparePanel);
+        await page.waitForTimeout(250);
+      }
       // measured again until it stays put: images and fonts can still move it
       for (let tries = 0, last = null; tries < 5; tries++) {
         r = await page.evaluate(markedRect, { pad, block, panel });

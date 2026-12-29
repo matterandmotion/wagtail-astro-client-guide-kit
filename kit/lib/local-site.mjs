@@ -627,6 +627,13 @@ export async function ensureSite(config, { quiet = false, reset = false } = {}) 
     } catch {}
   }
 
+  if (state.commit && state.commit !== commit) {
+    // said even when quiet: everything the guide took from the old commit may now be out of date
+    console.warn(
+      `warning: the website moved from ${state.commit.slice(0, 12)} to ${commit.slice(0, 12)} (site.ref is "${config.site.ref}"), so the local copy starts over with a fresh database.\n` +
+        '  Run npm run discover again and look at the shots. While writing, set site.ref to a commit hash so it stays put.',
+    );
+  }
   if (!dbReady) {
     const venv = existsSync(join(PATHS.backend, '.venv')) && state.deps?.backend === deps.backend;
     const modules = existsSync(join(PATHS.frontend, 'node_modules')) && state.deps?.frontend === deps.frontend;
