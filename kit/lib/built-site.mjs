@@ -36,8 +36,8 @@ export function parsePage(html) {
   for (const m of html.matchAll(/<table class="kit-fields"([^>]*)>([\s\S]*?)<\/table>/g)) {
     const attr = (name) => decode(new RegExp(`data-${name}="([^"]*)"`).exec(m[1])?.[1] ?? '') || null;
     tables.push({
-      collection: attr('collection'),
-      block: attr('block'),
+      // the coverage id of what the table shows, e.g. "page:pages.HomePage" (see Fields.astro)
+      item: attr('item'),
       rows: attr('rows'),
       fields: [...m[2].matchAll(/data-field="([^"]+)"/g)].map((f) => decode(f[1])),
     });
@@ -84,8 +84,14 @@ export function resolveLink(pages, href, from = '/') {
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi;
+// the setting names of the starter's secrets (backend/.env, frontend/.env and .dev.vars)
+const SECRET_SETTING = /\b([A-Z0-9_]*SECRET(?:_ACCESS)?_KEY|[A-Z0-9_]*_TOKEN|[A-Z0-9_]*_SECRET|[A-Z0-9_]*PASSWORD|CLOUDFLARE_DEPLOY_HOOK_URL)\s*[=:]\s*["'`]?([^\s"'`<]{12,})/g;
+// values that are no secret: the example files' placeholder and Cloudflare Turnstile's public test keys
+const PLACEHOLDER = /^(replace-me|\dx0{10,}[A-Z]{2})$/;
 const SECRETS = [
-  { kind: 'an EmDash API token', re: /ec_pat_[A-Za-z0-9_-]{8,}/g },
+  { kind: 'a Django secret key', re: /django-insecure-[^\s"'<]{8,}/g },
+  { kind: 'a Cloudflare deploy hook', re: /deploy_hooks\/[A-Za-z0-9-]{8,}/g },
+  { kind: 'a 64-character key (the website\'s tokens and storage keys look like this)', re: /\b[a-f0-9]{64}\b/gi },
   { kind: 'a bearer token', re: /Bearer\s+[A-Za-z0-9._-]{20,}/g },
   { kind: 'a private key', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
   { kind: 'a local address', re: /\b(?:localhost|127\.0\.0\.1)(?::\d+)?\b/g },
@@ -100,6 +106,9 @@ export function privacyProblems(pages, allow = []) {
     for (const m of page.text.matchAll(EMAIL)) {
       const address = m[0].toLowerCase();
       if (!allowed.has(address) && !SAFE_DOMAINS.test(address)) problems.push(`${route}: email address ${m[0]} (allow it in guide.config.json "privacy.allow" if it's meant to be there)`);
+    }
+    for (const m of page.text.matchAll(SECRET_SETTING)) {
+      if (!PLACEHOLDER.test(m[2])) problems.push(`${route}: a value for the secret setting ${m[1]}`);
     }
     for (const { kind, re } of SECRETS) for (const m of page.text.matchAll(re)) problems.push(`${route}: ${kind} (${m[0].slice(0, 24)}…)`);
   }

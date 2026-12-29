@@ -150,14 +150,14 @@ test("notes versions the kit's checklist wasn't checked against, by major and mi
 
 test('reads field tables, screenshots, anchors and text from a built page', () => {
   const html = `<html><body><main><h2 id="publish">Publish</h2><a href="/start/#publish">x</a>
-    <table class="kit-fields" data-collection="projects"><tbody><tr data-field="title"><td>Project name</td></tr></tbody></table>
-    <table class="kit-fields" data-collection="projects" data-rows="gallery"><tr data-field="image"></tr></table>
+    <table class="kit-fields" data-item="page:pages.HomePage"><tbody><tr data-field="title"><td>Title</td></tr></tbody></table>
+    <table class="kit-fields" data-item="page:pages.HomePage" data-rows="gallery"><tr data-field="image"></tr></table>
     <img src="/a.webp" class="kit-screen" data-screen="home/page" alt="x"><div class="kit-screen-missing" role="img" data-screen="home/later"></div>
-    <p>Write to office@client.de or jane@example.com. Token ec_pat_abcdefghijkl. Open http://localhost:4381/admin</p>
+    <p>Write to office@client.de or jane@example.com. HEADLESS_BUILD_TOKEN=Zk3vQ9pLm2xR7tYw. FORMS_SIGNING_SECRET=replace-me. Open http://localhost:4381/admin</p>
     <script>const hidden = "secret@client.de";</script></main></body></html>`;
   const page = parsePage(html);
   assert.ok(page.ids.has('publish'));
-  assert.deepEqual(page.tables.map((t) => [t.collection, t.rows, t.fields]), [['projects', null, ['title']], ['projects', 'gallery', ['image']]]);
+  assert.deepEqual(page.tables.map((t) => [t.item, t.rows, t.fields]), [['page:pages.HomePage', null, ['title']], ['page:pages.HomePage', 'gallery', ['image']]]);
   assert.deepEqual(page.screens, [{ name: 'home/page', missing: false }, { name: 'home/later', missing: true }]);
   const pages = new Map([['/start/', page]]);
   assert.equal(resolveLink(pages, '/start/#publish'), null);
@@ -171,6 +171,8 @@ test('reads field tables, screenshots, anchors and text from a built page', () =
   assert.ok(!problems.some((p) => p.includes('jane@example.com')), 'example.com is always fine');
   assert.ok(!problems.some((p) => p.includes('secret@client.de')), 'script contents are not page text');
   assert.ok(problems.some((p) => p.includes('local address')));
+  assert.ok(problems.some((p) => p.includes('HEADLESS_BUILD_TOKEN')), 'a secret setting with a value');
+  assert.ok(!problems.some((p) => p.includes('FORMS_SIGNING_SECRET')), 'the example files\' placeholder is no secret');
   assert.ok(!privacyProblems(pages, ['office@client.de']).some((p) => p.includes('office@client.de')));
 });
 

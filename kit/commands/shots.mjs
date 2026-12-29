@@ -4,78 +4,182 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { readKitJson } from '../lib/backend.mjs';
 import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
-import { assertLocal, getJson } from '../lib/local.mjs';
-import { isServing, publicHosts, readSession } from '../lib/local-site.mjs';
-import { HIDE_DEV_TOOLBAR, adminReady, fieldRect, hideFloatingAround, loadWholePage, panelRect, rowRect, selectorRect, visibleImages } from '../lib/shots-browser.mjs';
+import { assertLocal } from '../lib/local.mjs';
+import { ensureSite, publicHosts, runDjangoScript } from '../lib/local-site.mjs';
+import { HIDE_DEV_TOOLBAR, hideFloating, loadWholePage, mark, markedRect, markPart, postPreview, settled, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
 
 export const summary = 'Take the screenshots listed in shots/*.mjs from the local copy.';
 export const usage = `Usage: npm run shots [-- <group>[:<prefix>] ...] [--list]
 
-Takes the screenshots listed in shots/<group>.mjs from the running local copy of the website
-(npm run site) into src/assets/screens/<name>.webp, and records in src/assets/screens/screens.json
-which EmDash version and website commit each was taken from.
+Takes the screenshots listed in shots/<group>.mjs from the local copy of the website (npm run
+site; started if it isn't running) into src/assets/screens/<name>.webp, and records in
+src/assets/screens/screens.json which Wagtail version and website commit each was taken from.
 
   npm run shots                    every shot
   npm run shots -- home pages      only shots/home.mjs and shots/pages.mjs
   npm run shots -- home:admin-     only shots in home.mjs whose name starts with admin-
   npm run shots -- --list          list the shots without taking them
 
-Shots never change content: every admin request that would save, publish or delete is blocked,
-and so is every request to the website's public domains.
+Shots never change anything. The browser signs in to the admin once, as the local administrator
+(.local-site/login.json); after that every request that isn't a plain read is blocked (saving,
+publishing, deleting, autosave), except Wagtail's preview check in preview shots, which reads the
+form to show the preview and never saves it. Nothing outside this machine is reached either: the
+website's public domains, Wagtail's update check, Turnstile, web fonts and trackers are blocked.
 
 A shot list (shots/<group>.mjs) exports an array of shots:
 
   export default [
     { name: 'home/page', kind: 'site', path: '/' },
-    { name: 'home/admin-hero', entry: ['homepage', 'home'], fields: ['hero_title', 'hero_image'] },
+    { name: 'home/admin-hero', page: '/', fields: ['hero_heading', 'hero_image'] },
   ];
 
   name      the file, relative to src/assets/screens, without .webp
-  kind      "admin" (the default) or "site"
+  kind      "admin" (the default) or "site" (the default with preview)
 
-  Admin shots, where to go (one of):
-    path      an admin path, e.g. "/_emdash/admin/media"
-    list      a collection's list, e.g. "projects" (with locale: "en", that language)
-    entry     [collection, slug or id, locale?]: that entry's editor
+  Admin shots, where to go (one of; the dashboard when none is given):
+    path      an admin path, e.g. "/admin/images/"
+    page      a page's editor, by its address on the website ("/about/") or its id
+    pageType  the editor of the first page of a type, e.g. "pages.ArticlePage"
+    add       the form for a new page of a type, under the first page that can hold one, or
+              under the page you name: "pages.ArticlePage" or ["pages.ArticlePage", "/journal/"].
+              Shown, never saved
+    snippet   a snippet's editor: ["pages.Person", 3] (its id) or ["pages.Person", "first"]
+    setting   a settings form, e.g. "site_settings.FooterSettings"
+    list      a listing: "pages" or ["pages", "/journal/"] (the pages under one), "images",
+              "documents", "forms" or ["forms", "/contact/"] (that form's submissions), or a
+              snippet such as "pages.Person"
+    tab       open this tab of the editor first, e.g. "Promote"
   Admin shots, what to capture (default: the window):
-    fields    [first, last]: the editor's fields from first to last (by slug)
-    field     one field (by slug)
-    row       [list field, n]: the nth row (from 0) of a list field, e.g. ['gallery', 0]
-    panel     a heading in the editor's right-hand panel, e.g. "Publish"
-    selector  any CSS or Playwright selector (e.g. "main", "text=Personal", "div:has-text('Stats')")
-    signedOut true: as someone not signed in sees the admin, e.g. the sign-in page with
-              path: "/_emdash/admin" (a path, and optionally a selector, only)
+    fields    [first, last]: the form's fields from first to last, by field name (as in
+              src/data/site/model.json), with their labels. On another tab, it opens that tab
+    field     one field, by name
+    row       [field, n]: the nth row (from 0) of an inline panel, or the nth block of a
+              StreamField, e.g. ['form_fields', 0] or ['body', 2]
+    panel     a side panel of the editor: "Status", "Preview", "Checks" or "Comments"; or a
+              section of the form, by its heading, e.g. "Hero"
+    selector  any CSS or Playwright selector (e.g. "main", "text=Collapse all")
+    signedOut true: as someone not signed in sees the admin: the sign-in page, or the path you
+              give (with a selector, wait, actions and the window size only)
   Site shots:
-    path      a page, e.g. "/en/projects"
+    path      a page, e.g. "/about/"
+    preview   a page's preview, as editors see it from the admin (Preview, then "Preview in new
+              tab"): its latest draft, with the preview badge. By its address or id, e.g. "/about/"
     selector  the part of the page to capture (default: the window), with pad around it; the
               site's fixed header and floating bars are hidden for it
-    signedIn  true: as a signed-in editor sees the page, with EmDash's toolbar
-    editMode  true (with signedIn): with the toolbar's Edit mode on. Off otherwise, whatever an
-              earlier shot clicked
   Both:
     wait      a CSS selector to wait for first
     actions   steps before the shot: ['click', sel], ['hover', sel], ['press', key],
               ['scroll', sel], ['select', sel, value], ['select-label', sel, text],
-              ['wait', ms], ['top'], ['to', sel, offset?] (scroll sel near the top; any
-              selector, also inside the admin's scrolling area)
+              ['wait', ms], ['top'], ['to', sel, offset?] (scroll sel near the top)
     width, height  the window (default 1280 × 820)
-    pad       space around a part (default 12, 0 for a panel). An admin part taken with only a
-              selector is captured as it is, without pad
-    maxh      cut the shot to at most this height, from the top. A part that fills the window,
-              such as the admin's main, is as tall as the window: lower height instead
-    grow      with selector: grow the window until the element fits; block: "start" or "center".
-              Inside the editor, use grow: true, block: 'center' to keep the sticky bar out"
+    pad       space around a part (default 12, 0 for a side panel). An admin part taken with
+              only a selector is captured as it is, without pad
+    maxh      cut the shot to at most this height, from the top
+    grow      with selector: grow the window until the element fits; block: "start" (default)
+              or "center" says where it's scrolled to first
 
-Screenshots are taken at twice their size on the page, and stored as WebP at most 1600 px wide.
-Times show in the website's time zone (UTC if it has none), and animations are stopped.`;
+The admin's sticky header and action bar are hidden while a part of it (fields, a row, a
+section, a selector with grow) is captured. Screenshots are taken at twice their size on the
+page, and stored as WebP at most 1600 px wide. Fonts are loaded, animations are stopped, and
+times show in the website's time zone (UTC if it has none).`;
 
 const SCREENS = join(ROOT, 'src', 'assets', 'screens');
 const RECORD = join(SCREENS, 'screens.json');
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'shots.py');
 const MAX_WIDTH = 1600;
 const ACTION_TIMEOUT = 10_000;
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+// Wagtail shows users' pictures from Gravatar; the shots show its own default picture instead
+const GRAVATAR = /(^|\.)gravatar\.com$/;
+// Wagtail's editor tells the server every few seconds who is editing; blocked like every write,
+// but not worth a line each
+const ROUTINE = /\/editing-sessions\//;
+
+const WHERE = ['path', 'page', 'pageType', 'add', 'snippet', 'setting', 'list'];
+const WHAT = ['fields', 'field', 'row', 'panel', 'selector'];
+const COMMON = ['name', 'kind', 'wait', 'actions', 'width', 'height', 'pad', 'maxh', 'grow', 'block'];
+const KEYS = { admin: [...COMMON, ...WHERE, ...WHAT, 'tab', 'signedOut'], site: [...COMMON, 'path', 'preview', 'selector'] };
+// what EmDash shot lists said, and what to write instead
+const RENAMED = { entry: 'page, pageType or snippet', signedIn: 'preview (a page as editors preview it)', editMode: 'preview', locale: 'page (by the address of that language)' };
+
+/** A shot's kind: "site" for preview shots unless it says otherwise, else "admin". */
+export const kindOf = (shot) => shot.kind ?? (shot.preview !== undefined ? 'site' : 'admin');
+
+/** Whether a shot needs Wagtail's preview check (the one write shots let through). */
+export const usesPreview = (shot) => (kindOf(shot) === 'site' ? shot.preview !== undefined : typeof shot.panel === 'string' && shot.panel.trim().toLowerCase() === 'preview');
+
+const isRef = (v) => (typeof v === 'string' && v.startsWith('/')) || Number.isInteger(v) || (typeof v === 'string' && /^\d+$/.test(v));
+const isModel = (v) => typeof v === 'string' && /^[\w]+\.[\w]+$/.test(v);
+
+/** What's wrong with a shot as written, in words, or null. */
+export function shotProblem(shot) {
+  const kind = kindOf(shot);
+  if (!['admin', 'site'].includes(kind)) return `kind is "admin" or "site", not ${JSON.stringify(shot.kind)}`;
+  const unknown = Object.keys(shot).filter((k) => !KEYS[kind].includes(k));
+  if (unknown.length) {
+    const hints = unknown.filter((k) => RENAMED[k]).map((k) => `instead of ${k}, use ${RENAMED[k]}`);
+    return `${kind} shots don't take ${unknown.join(', ')}${hints.length ? ` (${hints.join('; ')})` : ''}`;
+  }
+  if (shot.path !== undefined && (typeof shot.path !== 'string' || !shot.path.startsWith('/'))) return `path starts with /, e.g. "${kind === 'site' ? '/about/' : '/admin/images/'}"`;
+  if (kind === 'site') {
+    if (shot.path !== undefined && shot.preview !== undefined) return 'a site shot takes a path or a preview, not both';
+    if (shot.preview !== undefined && !isRef(shot.preview)) return 'preview is a page\'s address on the website ("/about/") or its id';
+    return null;
+  }
+  const where = WHERE.filter((k) => shot[k] !== undefined);
+  const what = WHAT.filter((k) => shot[k] !== undefined);
+  if (where.length > 1) return `say where to go with one of ${WHERE.join(', ')}, not ${where.join(' and ')}`;
+  if (what.length > 1) return `capture one thing: ${what.join(' or ')}`;
+  if (shot.signedOut) {
+    if (where.some((k) => k !== 'path') || what.some((k) => k !== 'selector') || shot.tab) return 'signedOut shots take a path (the sign-in page by default) and a selector, not an editor or a listing';
+    return null;
+  }
+  if (shot.page !== undefined && !isRef(shot.page)) return 'page is a page\'s address on the website ("/about/") or its id';
+  if (shot.pageType !== undefined && !isModel(shot.pageType)) return 'pageType is written app.Model, e.g. "pages.ArticlePage"';
+  if (shot.add !== undefined && !(isModel([].concat(shot.add)[0]) && (!Array.isArray(shot.add) || shot.add[1] === undefined || isRef(shot.add[1])))) {
+    return 'add is a page type, "pages.ArticlePage", or a page type and the page to add it under, ["pages.ArticlePage", "/journal/"]';
+  }
+  if (shot.snippet !== undefined && !isModel([].concat(shot.snippet)[0])) return 'snippet is ["app.Model", id or "first"], e.g. ["pages.Person", "first"]';
+  if (shot.setting !== undefined && !isModel(shot.setting)) return 'setting is written app.Model, e.g. "site_settings.FooterSettings"';
+  if (shot.list !== undefined) {
+    const [list, at] = [].concat(shot.list);
+    if (!(['pages', 'images', 'documents', 'forms'].includes(list) || isModel(list))) return 'list is "pages", "images", "documents", "forms" or a snippet such as "pages.Person"';
+    if (at !== undefined && !(['pages', 'forms'].includes(list) && isRef(at))) return 'list takes a page only for "pages" and "forms": ["forms", "/contact/"]';
+  }
+  const needsEditor = ['fields', 'field', 'row', 'tab'].filter((k) => shot[k] !== undefined);
+  if (needsEditor.length && (where.length === 0 || shot.list !== undefined)) return `${needsEditor.join(' and ')} need an editor: page, pageType, add, snippet or setting (or a path to one)`;
+  if (shot.fields !== undefined && !(Array.isArray(shot.fields) && shot.fields.length === 2 && shot.fields.every((f) => typeof f === 'string'))) return 'fields is [first, last]: two field names';
+  if (shot.row !== undefined && !(Array.isArray(shot.row) && typeof shot.row[0] === 'string' && Number.isInteger(shot.row[1] ?? 0) && (shot.row[1] ?? 0) >= 0)) return 'row is [field name, n], with n counting from 0';
+  return null;
+}
+
+/** The admin screen a shot goes to, as kit/lib/shots.py takes it; null for a path or the dashboard. */
+export function targetOf(shot) {
+  if (shot.preview !== undefined) return { preview: shot.preview };
+  if (shot.page !== undefined) return { page: shot.page };
+  if (shot.pageType !== undefined) return { pageType: shot.pageType };
+  if (shot.add !== undefined) {
+    const [add, parent = null] = [].concat(shot.add);
+    return { add, parent };
+  }
+  if (shot.snippet !== undefined) {
+    const [snippet, id = 'first'] = [].concat(shot.snippet);
+    return { snippet, id };
+  }
+  if (shot.setting !== undefined) return { setting: shot.setting };
+  if (shot.list !== undefined) {
+    const [list, at = null] = [].concat(shot.list);
+    return { list, at };
+  }
+  return null;
+}
+
+/** A blocked write as the report shows it: ids become <id>, so repeats count as one. */
+export const writeLabel = (method, url) => `${method} ${new URL(url).pathname.replace(/\/\d+(?=\/|$)/g, '/<id>')}`;
 
 /** Which step of a shot's actions failed, and why, in words an agent can act on. */
 export function actionError(index, count, action, err) {
@@ -106,8 +210,7 @@ function imagesIn(dir, prefix = '') {
 }
 
 /** The shot lists in shots/, filtered by "group" or "group:prefix" arguments. */
-export async function loadShots(selectors = []) {
-  const dir = join(ROOT, 'shots');
+export async function loadShots(selectors = [], dir = join(ROOT, 'shots')) {
   if (!existsSync(dir)) return [];
   const wanted = new Map();
   for (const s of selectors) {
@@ -139,38 +242,15 @@ export async function loadShots(selectors = []) {
   return out;
 }
 
-/** Closes EmDash's "Welcome to EmDash" dialog if it shows (waiting up to `ms` for it). */
-async function dismissWelcome(page, ms) {
-  const dialog = page.locator('[role=dialog]:has-text("Welcome to EmDash")');
+/** A time zone the browser knows, or null. */
+function knownZone(zone) {
+  if (!zone) return null;
   try {
-    if (ms) await dialog.first().waitFor({ state: 'visible', timeout: ms });
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return zone;
   } catch {
-    return false;
+    return null;
   }
-  if (!(await dialog.first().isVisible().catch(() => false))) return false;
-  for (const label of ['Get Started', 'Close']) {
-    const button = dialog.locator(`button:has-text("${label}")`);
-    if (await button.count()) {
-      await button.first().click();
-      break;
-    }
-  }
-  await dialog.first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
-  return true;
-}
-
-/** The website's time zone setting (Settings › General), or UTC when it has none. */
-async function siteTimeZone(site, token) {
-  try {
-    const zone = (await getJson(`${site}/_emdash/api/settings`, { token }))?.timezone;
-    if (zone) {
-      new Intl.DateTimeFormat('en-US', { timeZone: zone }); // throws on an unknown zone
-      return zone;
-    }
-  } catch {
-    // older EmDash versions have no time zone setting
-  }
-  return 'UTC';
 }
 
 async function launch(chromium) {
@@ -196,15 +276,34 @@ export async function run(args) {
     console.log(`${shots.length} shots`);
     return 0;
   }
-  if (!shots.length) throw new KitError(positionals.length ? 'No shots matched.' : 'No shots yet: add a shot list in shots/<group>.mjs (npm run shots -- --help shows the format).');
+  if (!shots.length) throw new KitError(positionals.length ? 'No shots matched.' : 'No shots yet: add a shot list in shots/<group>.mjs (npm run kit -- help shots shows the format).');
+  const problems = shots.flatMap(({ group, shot }) => {
+    const problem = shotProblem(shot);
+    return problem ? [`shots/${group}.mjs, ${shot.name}: ${problem}`] : [];
+  });
+  if (problems.length) throw new KitError(`These shots can't be taken as written:\n${problems.map((p) => `  ${p}`).join('\n')}\n(npm run kit -- help shots lists what each shot takes)`);
 
-  const session = readSession();
-  if (!session || !(await isServing(session.url))) throw new KitError("The local copy of the website isn't running. Start it with: npm run site");
-  const { url: site, token } = session;
-  assertLocal(site);
-  const model = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'site', 'model.json'), 'utf8'));
-  const blockedHosts = new Set(publicHosts());
-  if (config.site.url) blockedHosts.add(new URL(config.site.url).hostname);
+  const site = await ensureSite(config);
+  const backend = new URL(site.backendUrl).origin;
+  const frontend = new URL(site.frontendUrl).origin;
+  assertLocal(backend);
+  assertLocal(frontend);
+  if (!site.login?.email || !site.login?.password) throw new KitError('The local admin user is missing (.local-site/login.json). Run: npm run site -- reset');
+  const ports = new Set([config.site.port, config.site.backendPort]);
+  const ownHosts = new Set([...publicHosts(), ...[config.site.url, config.site.admin].filter(Boolean).map((u) => new URL(u).hostname)]);
+
+  // the admin screens the shots go to, from the backend's own URL names
+  const targets = new Map();
+  for (const { shot } of shots) {
+    const target = targetOf(shot);
+    if (target) targets.set(shot.name, target);
+  }
+  const answer = readKitJson(
+    await runDjangoScript(config, SCRIPT, [JSON.stringify({ user: site.login.email, targets: [...targets.values()] })], { timeoutMs: 120_000 }),
+    'shots.py',
+  );
+  [...targets.keys()].forEach((name, i) => targets.set(name, answer.targets[i]));
+  if (answer.noticesSeen?.length) console.log(`The local admin has now seen the admin menu's notices (${answer.noticesSeen.join(', ')}), as the website's editors have.`);
 
   let playwright;
   try {
@@ -221,81 +320,84 @@ export async function run(args) {
 
   // dates and times in the admin show in the browser's time zone: use the website's own, so the
   // shots match what its editors see and don't give away where they were taken
-  const timezoneId = await siteTimeZone(site, token);
+  const timezoneId = knownZone(answer.timeZone) ?? 'UTC';
   console.log(`Times in the screenshots are in the website's time zone, ${timezoneId}.`);
   const browser = await launch(playwright.chromium);
   const common = { deviceScaleFactor: 2, colorScheme: 'light', reducedMotion: 'reduce', timezoneId, locale: config.language === 'en' ? 'en-US' : config.language, viewport: { width: 1280, height: 820 } };
-  const blocked = [];
-  const external = new Set();
-  const guard = (readOnly) => async (route) => {
+  const outside = new Map();
+  const writes = new Map();
+  const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1).get(key);
+  let avatar;
+  async function defaultAvatar() {
+    if (avatar === undefined) {
+      const url = backend + answer.avatar;
+      assertLocal(url);
+      const response = await fetch(url).catch(() => null);
+      avatar = response?.ok ? Buffer.from(await response.arrayBuffer()) : null;
+    }
+    return avatar;
+  }
+  // Every request goes through this: only the local copy's two servers answer, and only reads
+  // reach them, but for the exceptions `allow` makes (signing in, the preview check).
+  const guard = (allow = () => false) => async (route) => {
     const request = route.request();
-    const u = new URL(request.url());
-    if (blockedHosts.has(u.hostname)) {
-      blocked.push(`${request.method()} ${u.hostname}${u.pathname}`);
-      return route.abort();
+    const url = new URL(request.url());
+    const method = request.method();
+    if (!LOCAL_HOSTS.includes(url.hostname) || !ports.has(Number(url.port))) {
+      if (GRAVATAR.test(url.hostname) && (await defaultAvatar())) return route.fulfill({ status: 200, contentType: 'image/png', body: avatar });
+      count(outside, url.host);
+      return route.abort('blockedbyclient');
     }
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && /^https?:$/.test(u.protocol)) external.add(u.hostname);
-    const write = !['GET', 'HEAD', 'OPTIONS'].includes(request.method());
-    if (readOnly && write && u.pathname.startsWith('/_emdash/api/') && !u.pathname.endsWith('/lock')) {
-      console.log(`     blocked ${request.method()} ${u.pathname}`);
-      return route.abort();
-    }
-    return route.continue();
+    if (method === 'GET' || method === 'HEAD' || allow(method, url)) return route.continue();
+    const label = writeLabel(method, request.url());
+    if (count(writes, label) === 1 && !ROUTINE.test(url.pathname)) console.log(`     blocked ${label}`);
+    return route.abort('blockedbyclient');
   };
 
-  // the admin, signed in with the development sign-in, read-only
-  const admin = await browser.newContext(common);
-  await admin.addInitScript(HIDE_DEV_TOOLBAR);
-  const signIn = await admin.newPage();
-  await signIn.goto(`${site}/_emdash/api/setup/dev-bypass?redirect=/_emdash/admin`, { timeout: 120_000 });
-  await signIn.waitForURL(/\/_emdash\/admin/, { timeout: 120_000 });
-  await signIn.waitForFunction(adminReady, null, { timeout: 90_000 });
-  // a new user first sees a welcome dialog; dismiss it before the read-only guard is on, so
-  // EmDash can remember that it was seen
-  // the dialog can take a while to appear on a fresh database: look for it on a few loads
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (!(await dismissWelcome(signIn, attempt === 0 ? 15_000 : 6000))) break;
-    await signIn.reload();
-    await signIn.waitForFunction(adminReady, null, { timeout: 90_000 });
+  // sign in once, in a context of its own: the only place the sign-in form may be sent
+  let signingIn = true;
+  const signInContext = await browser.newContext(common);
+  await signInContext.route('**/*', guard((method, url) => signingIn && method === 'POST' && url.origin === backend && url.pathname === answer.login));
+  const signInPage = await signInContext.newPage();
+  await signInPage.goto(backend + answer.login, { timeout: 120_000 });
+  await signInPage.fill('input[name="username"]', answer.signIn);
+  await signInPage.fill('input[name="password"]', site.login.password);
+  await Promise.all([
+    signInPage.waitForURL((u) => !u.pathname.startsWith(answer.login), { timeout: 60_000 }).catch(() => {}),
+    signInPage.click('button[type="submit"], input[type="submit"]'),
+  ]);
+  signingIn = false;
+  const signedIn = !new URL(signInPage.url()).pathname.startsWith(answer.login);
+  const storageState = await signInContext.storageState();
+  await signInContext.close();
+  if (!signedIn) {
+    await browser.close();
+    throw new KitError(`Couldn't sign in to the local admin as ${site.login.email}. Run: npm run site -- reset`);
   }
-  await signIn.close();
-  await admin.route('**/*', guard(true));
+
+  // the admin, signed in, read-only but for the preview check in preview shots
+  let previewing = false;
+  const admin = await browser.newContext({ ...common, storageState });
+  await admin.addInitScript(HIDE_DEV_TOOLBAR);
+  // every screen starts as Wagtail first shows it: it remembers in the browser which side panel
+  // was open and how wide it was, which an earlier shot would otherwise leave behind
+  await admin.addInitScript((origin) => {
+    if (location.origin === origin) localStorage.clear();
+  }, backend);
+  await admin.route('**/*', guard((method, url) => previewing && method === 'POST' && url.origin === backend && url.pathname.startsWith(answer.admin) && url.pathname.endsWith('/preview/')));
   // the website, as a visitor sees it
   const visitor = await browser.newContext(common);
   await visitor.addInitScript(HIDE_DEV_TOOLBAR);
-  await visitor.route('**/*', guard(false));
-
-  // the admin without signing in, read-only too; made when a shot needs it
+  await visitor.route('**/*', guard());
+  // the admin without signing in; made when a shot needs it
   let signedOut;
   async function signedOutContext() {
     if (!signedOut) {
       signedOut = await browser.newContext(common);
       await signedOut.addInitScript(HIDE_DEV_TOOLBAR);
-      await signedOut.route('**/*', guard(true));
+      await signedOut.route('**/*', guard());
     }
     return signedOut;
-  }
-
-  const ids = new Map();
-  async function entryId(collection, slugOrId, locale) {
-    const key = `${collection}\u0000${locale ?? ''}`;
-    if (!ids.has(key)) {
-      const found = new Map();
-      let cursor;
-      do {
-        const query = new URLSearchParams({ limit: '100', ...(locale ? { locale } : {}), ...(cursor ? { cursor } : {}) });
-        const page = await getJson(`${site}/_emdash/api/content/${collection}?${query}`, { token });
-        for (const item of page.items ?? []) {
-          found.set(item.id, item.id);
-          if (item.slug) found.set(item.slug, item.id);
-        }
-        cursor = page.nextCursor;
-      } while (cursor);
-      ids.set(key, found);
-    }
-    const id = ids.get(key).get(slugOrId);
-    if (!id) throw new KitError(`no ${collection} entry "${slugOrId}"${locale ? ` in ${locale}` : ''}`);
-    return id;
   }
 
   async function act(page, actions = []) {
@@ -310,17 +412,21 @@ export async function run(args) {
         else if (op === 'scroll') await page.locator(a).first().scrollIntoViewIfNeeded({ timeout });
         else if (op === 'select') await page.locator(a).first().selectOption(b, { timeout });
         else if (op === 'select-label') await page.locator(a).first().selectOption({ label: b }, { timeout });
-        else if (op === 'top') await page.evaluate(() => scrollTo(0, 0));
+        else if (op === 'top') {
+          // the window and whatever scrolls inside it (the admin's main area)
+          await page.evaluate(() => {
+            for (const el of [document.scrollingElement, ...document.querySelectorAll('body *')]) if (el?.scrollTop) el.scrollTo({ top: 0, behavior: 'instant' });
+          });
+        }
         else if (op === 'to') {
           await page.locator(a).first().evaluate((el, offset) => {
-            // the nearest ancestor that scrolls (the admin scrolls inside its main area), or the window
+            // the nearest ancestor that scrolls (a side panel, a dialog), or the window
             let box = el.parentElement;
             while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-            if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
-            else scrollTo(0, el.getBoundingClientRect().top + scrollY - offset);
+            if (box) box.scrollBy({ top: el.getBoundingClientRect().top - box.getBoundingClientRect().top - offset, behavior: 'instant' });
+            else scrollTo({ top: el.getBoundingClientRect().top + scrollY - offset, behavior: 'instant' });
           }, b ?? 80, { timeout });
-        }
-        else if (op === 'wait') await page.waitForTimeout(a);
+        } else if (op === 'wait') await page.waitForTimeout(a);
         else throw new KitError(`unknown action ${op}`);
       } catch (err) {
         if (err instanceof KitError) throw err;
@@ -337,150 +443,189 @@ export async function run(args) {
     }
   }
 
-  async function clip(page, rectFn, arg, { pad, width, maxh }) {
+  const shoot = (page, options = {}) => page.screenshot({ animations: 'disabled', ...options });
+
+  /** The marked part, with pad around it, growing the window until it fits. */
+  async function clip(page, { pad, width, height, maxh, block = 'start', panel = false }) {
+    await page.evaluate(hideFloating);
     let r;
-    let height;
-    for (height of [820, 1600, 2600, 4000]) {
-      await page.setViewportSize({ width, height });
+    let h;
+    for (h of [height, ...[1600, 2600, 4000].filter((x) => x > height)]) {
+      await page.setViewportSize({ width, height: h });
       await page.waitForTimeout(350);
-      // a selector is measured through Playwright's locator, so its selector syntax (text=…,
-      // :has-text()) works here as it does everywhere else; the other parts are found in the page
-      r = rectFn === selectorRect
-        ? await page.locator(arg[0]).first().evaluate((el, block) => {
-            el.scrollIntoView({ block });
-            const b = el.getBoundingClientRect();
-            return { x: b.left, y: b.top, r: b.right, b: b.bottom };
-          }, arg[1], { timeout: ACTION_TIMEOUT }).catch(() => ({ error: noMatch(arg[0]) }))
-        : await page.evaluate(rectFn, arg);
-      if (r.error) throw new KitError(r.error);
-      if (r.b + pad <= height - 4 || height === 4000) break;
+      // measured again until it stays put: images and fonts can still move it
+      for (let tries = 0, last = null; tries < 5; tries++) {
+        r = await page.evaluate(markedRect, { pad, block, panel });
+        if (r.error) throw new KitError(r.error);
+        if (last && JSON.stringify(r) === last) break;
+        last = JSON.stringify(r);
+        await page.evaluate(settled);
+        await page.waitForTimeout(150);
+      }
+      // a side panel reaches down to the window's bottom: it fits when nothing in it scrolls
+      if ((panel ? r.fits !== false : r.b + pad <= h - 4) || h >= 4000) break;
     }
     const x = Math.max(r.x - pad, 0);
     const y = Math.max(r.y - pad, 0);
-    const h = r.b - r.y + 2 * pad;
-    return page.screenshot({ clip: { x, y, width: Math.min(r.r + pad, width) - x, height: maxh ? Math.min(h, maxh) : h } });
+    const tall = Math.min(r.b + pad, h) - y;
+    return shoot(page, { clip: { x, y, width: Math.min(r.r + pad, width) - x, height: maxh ? Math.min(tall, maxh) : tall } });
   }
 
-  async function take(shot) {
+  /** Opens an admin screen and waits until it's still. */
+  async function openAdmin(page, path) {
+    const response = await page.goto(backend + path, { waitUntil: 'load', timeout: 120_000 });
+    if (new URL(page.url()).pathname.startsWith(answer.login)) throw new KitError(`${path} showed the sign-in page: the local admin's session ended. Run npm run shots again`);
+    const status = response?.status() ?? 200;
+    if (status >= 400) throw new KitError(`${path} answered ${status}${status === 404 ? ': there is no such admin screen' : ''}`);
+    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+    await page.evaluate(settled, { all: true });
+    await page.waitForTimeout(400);
+  }
+
+  async function openTab(page, name) {
+    const tabs = await page.evaluate(tabsOf);
+    const i = tabs.findIndex((t) => t.label.toLowerCase() === String(name).trim().toLowerCase());
+    if (i < 0) throw new KitError(`tab: no tab "${name}" on this screen${tabs.length ? `. Its tabs: ${tabs.map((t) => t.label).join(', ')}` : ' (it has no tabs)'}`);
+    await page.locator('[role=tab]').nth(i).click({ timeout: ACTION_TIMEOUT });
+    await page.waitForTimeout(400);
+  }
+
+  /** Opens a side panel by its title and returns its key, or null when there's no such panel. */
+  async function openSidePanel(page, name) {
+    const panels = await page.evaluate(sidePanelsOf);
+    const wanted = String(name).trim().toLowerCase();
+    const panel = panels.find((p) => p.title.toLowerCase() === wanted || p.key === wanted);
+    if (!panel) return null;
+    if (!panel.open) await page.locator(`[data-side-panel-toggle="${panel.key}"]`).first().click({ timeout: ACTION_TIMEOUT });
+    await page.locator(`[data-side-panel="${panel.key}"]`).waitFor({ state: 'visible', timeout: ACTION_TIMEOUT });
+    await page.waitForTimeout(600);
+    return panel.key;
+  }
+
+  /** Waits for the website's preview inside the admin's Preview panel. */
+  async function previewShown(page) {
+    await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => {});
+    const frame = page.frames().find((f) => f.url().startsWith(frontend));
+    if (!frame) throw new KitError("panel: the Preview panel didn't show the website's preview. Is the local copy's frontend running? (npm run site)");
+    await frame.waitForLoadState('load').catch(() => {});
+    await frame.evaluate(settled).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+
+  /** A page of the website (or its preview), already open in `page`. */
+  async function siteShot(page, shot, { width, height, pad }) {
+    // The first page can keep the dev server busy compiling its modules; once they're compiled,
+    // the same page loads in seconds: load it again rather than wait on a cold cache.
+    const idle = await page.waitForLoadState('networkidle', { timeout: 60_000 }).then(() => true, () => false);
+    if (!idle) await page.reload({ waitUntil: 'networkidle', timeout: 120_000 });
+    await page.evaluate(loadWholePage);
+    await page.evaluate(settled);
+    await page.waitForTimeout(800);
+    if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 60_000 });
+    await act(page, shot.actions);
+    await findSelector(page, shot.selector);
+    if (!shot.selector) return shoot(page);
+    const el = page.locator(shot.selector).first();
+    await el.evaluate(mark);
+    // a part of the page: the site's fixed header and floating bars would cover it
+    if (shot.grow) return clip(page, { pad, width, height, maxh: shot.maxh, block: shot.block });
+    await page.evaluate(hideFloating);
+    // with room around it when it fits in the window, as tall as it is when it doesn't
+    const r = await el.evaluate((node, p) => {
+      node.scrollIntoView({ block: 'start', behavior: 'instant' });
+      scrollBy({ top: -p, behavior: 'instant' });
+      const b = node.getBoundingClientRect();
+      return { x: b.left, y: b.top, r: b.right, b: b.bottom };
+    }, pad);
+    await page.waitForTimeout(500);
+    if (r.b - r.y + 2 * pad > height) return el.screenshot({ animations: 'disabled' });
+    const x = Math.max(r.x - pad, 0);
+    const y = Math.max(r.y - pad, 0);
+    return shoot(page, { clip: { x, y, width: Math.min(r.r + pad, width) - x, height: Math.min(r.b + pad, height) - y } });
+  }
+
+  async function take(shot, target) {
+    if (target?.error) throw new KitError(target.error);
     const width = shot.width ?? 1280;
     const height = shot.height ?? 820;
-    // a panel sits right under the editor's bar or the panel above it, which a pad would show
-    const pad = shot.pad ?? (shot.panel ? 0 : 12);
-    if ((shot.kind ?? 'admin') === 'site') {
-      // signedIn: the website as a signed-in editor sees it, with EmDash's toolbar (read-only)
-      if (shot.editMode && !shot.signedIn) throw new KitError('editMode needs signedIn: true');
-      if (shot.signedIn) {
-        // EmDash keeps Edit mode in a cookie: every shot starts with it as the shot asks, off
-        // by default, whatever an earlier shot clicked
-        await admin.clearCookies({ name: 'emdash-edit-mode' });
-        if (shot.editMode) await admin.addCookies([{ name: 'emdash-edit-mode', value: 'true', url: site }]);
+    if (kindOf(shot) === 'site') {
+      const pad = shot.pad ?? 12;
+      let page;
+      if (shot.preview !== undefined) {
+        // as the admin makes a preview: it checks the editor's form, then sends the browser to
+        // the website's preview of it
+        page = await admin.newPage();
+        await page.setViewportSize({ width, height });
+        await openAdmin(page, target.url);
+        const check = await page.evaluate(postPreview, target.preview);
+        if (check.error) throw new KitError(`preview: ${check.error}`);
+        if (!check.is_valid) throw new KitError("preview: Wagtail won't preview this page because its form has errors. Open it in the local admin to see them.");
+        await page.goto(`${backend}${target.preview}?mode=${encodeURIComponent(target.mode ?? '')}`, { waitUntil: 'load', timeout: 120_000 });
+        if (new URL(page.url()).origin !== frontend) throw new KitError(`preview: Wagtail showed ${new URL(page.url()).pathname} instead of the website's preview`);
+      } else {
+        page = await visitor.newPage();
+        await page.setViewportSize({ width, height });
+        await page.goto(frontend + (shot.path ?? '/'), { waitUntil: 'load', timeout: 120_000 });
       }
-      const page = await (shot.signedIn ? admin : visitor).newPage();
-      await page.setViewportSize({ width, height });
-      await page.goto(site + (shot.path ?? '/'), { waitUntil: 'load', timeout: 120_000 });
-      // The first signed-in page can keep the dev server busy for minutes, compiling thousands
-      // of small modules (the toolbar's icons in EmDash 1.7). Once they're compiled, the same
-      // page loads in seconds: load it again rather than wait on a cold cache.
-      const idle = await page.waitForLoadState('networkidle', { timeout: 60_000 }).then(() => true, () => false);
-      if (!idle) await page.reload({ waitUntil: 'networkidle', timeout: 120_000 });
-      await page.evaluate(loadWholePage);
-      await page.waitForTimeout(800);
-      if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 60_000 });
-      await act(page, shot.actions);
-      await findSelector(page, shot.selector);
-      let image;
-      // a part of the page: the site's fixed header and floating bars would cover it
-      if (shot.selector) await page.locator(shot.selector).first().evaluate(hideFloatingAround).catch(() => {});
-      if (shot.selector && shot.grow) image = await clip(page, selectorRect, [shot.selector, shot.block ?? 'start'], { pad, width, maxh: shot.maxh });
-      else if (shot.selector) {
-        const el = page.locator(shot.selector).first();
-        // with room around it when it fits in the window, as tall as it is when it doesn't
-        const r = await el.evaluate((node, p) => {
-          node.scrollIntoView({ block: 'start' });
-          scrollBy(0, -p);
-          const b = node.getBoundingClientRect();
-          return { x: b.left, y: b.top, r: b.right, b: b.bottom };
-        }, pad);
-        await page.waitForTimeout(500);
-        if (r.b - r.y + 2 * pad <= height) {
-          const x = Math.max(r.x - pad, 0);
-          const y = Math.max(r.y - pad, 0);
-          image = await page.screenshot({ clip: { x, y, width: Math.min(r.r + pad, width) - x, height: Math.min(r.b + pad, height) - y } });
-        } else image = await el.screenshot();
-      } else image = await page.screenshot();
+      const image = await siteShot(page, shot, { width, height, pad });
       await page.close();
       return image;
     }
 
     if (shot.signedOut) {
-      // the admin as someone not signed in sees it: the sign-in page
-      if (shot.entry || shot.list || shot.fields || shot.field || shot.row || shot.panel) throw new KitError('signedOut shots take a path, such as the sign-in page, not an entry or a list');
       const page = await (await signedOutContext()).newPage();
       await page.setViewportSize({ width, height });
-      await page.goto(site + (shot.path ?? '/_emdash/admin'), { timeout: 120_000 });
-      await page.waitForLoadState('networkidle');
-      // the admin shows "Loading EmDash…" for a few seconds before the sign-in form
-      await page.waitForSelector('button, input', { timeout: 90_000 });
+      await page.goto(backend + (shot.path ?? answer.login), { waitUntil: 'load', timeout: 120_000 });
+      await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+      await page.evaluate(settled);
       if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 60_000 });
-      await page.waitForTimeout(900);
       await act(page, shot.actions);
       await findSelector(page, shot.selector);
-      const image = shot.selector ? await page.locator(shot.selector).first().screenshot() : await page.screenshot();
+      const image = shot.selector ? await page.locator(shot.selector).first().screenshot({ animations: 'disabled' }) : await shoot(page);
       await page.close();
       return image;
     }
 
     const page = await admin.newPage();
     await page.setViewportSize({ width, height });
-    let target;
-    if (shot.entry) {
-      const [collection, slugOrId, locale] = shot.entry;
-      if (!model.collections[collection]) throw new KitError(`no collection "${collection}" in model.json`);
-      target = `${site}/_emdash/admin/content/${collection}/${await entryId(collection, slugOrId, locale)}`;
-    } else if (shot.list) target = `${site}/_emdash/admin/content/${shot.list}`;
-    else target = site + (shot.path ?? '/_emdash/admin');
-    await page.goto(target, { timeout: 120_000 });
-    await page.waitForLoadState('networkidle');
-    await page.waitForFunction(adminReady, null, { timeout: 90_000 });
-    if (shot.entry) await page.waitForSelector('fieldset label, fieldset legend', { timeout: 60_000 });
+    await openAdmin(page, target?.url ?? shot.path ?? answer.admin);
+    if (shot.tab) await openTab(page, shot.tab);
+    const side = shot.panel ? await openSidePanel(page, shot.panel) : null;
     if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 60_000 });
-    // the "a newer EmDash is available" notice is for the developer, not the guide's readers
-    const notice = page.locator("button:has-text('Dismiss')");
-    if (await notice.count()) await notice.first().click();
-    await dismissWelcome(page, 0);
-    if (await page.locator('[role=dialog]:has-text("Welcome to EmDash")').first().isVisible().catch(() => false)) {
-      throw new KitError('EmDash\'s welcome dialog covers the admin. Run npm run shots again: it dismisses the dialog when it signs in.');
-    }
-    await page.waitForTimeout(900);
-    if (shot.list && shot.locale) {
-      await page.locator('main select, select').first().selectOption(shot.locale);
-      await page.waitForTimeout(1500);
-    }
     await act(page, shot.actions);
+    if (side === 'preview') await previewShown(page);
     await findSelector(page, shot.selector);
-    await page.evaluate(visibleImages);
+    await page.evaluate(settled);
 
+    let part = null;
+    if (shot.fields) part = { fields: shot.fields };
+    else if (shot.field) part = { fields: [shot.field, shot.field] };
+    else if (shot.row) part = { row: [shot.row[0], shot.row[1] ?? 0] };
+    else if (shot.panel && !side) part = { section: shot.panel };
     let image;
-    if (shot.row) {
-      if (!shot.entry) throw new KitError('row needs an entry');
-      const [listSlug, index = 0] = shot.row;
-      const list = model.collections[shot.entry[0]].fields.find((f) => f.slug === listSlug);
-      if (!list?.fields?.length) throw new KitError(`"${listSlug}" is not a list field of ${shot.entry[0]}`);
-      const fields = model.collections[shot.entry[0]].fields;
-      image = await clip(page, rowRect, { label: list.label, rowLabel: list.fields[0].label, index, fieldIndex: fields.indexOf(list), count: fields.length }, { pad, width, maxh: shot.maxh });
-    } else if (shot.fields || shot.field) {
-      if (!shot.entry) throw new KitError('fields and field need an entry');
-      const fields = model.collections[shot.entry[0]].fields;
-      const [first, last] = shot.fields ?? [shot.field, shot.field];
-      const a = fields.findIndex((f) => f.slug === first);
-      const b = fields.findIndex((f) => f.slug === last);
-      if (a < 0 || b < 0) throw new KitError(`no field "${a < 0 ? first : last}" in ${shot.entry[0]}`);
-      const indices = Array.from({ length: b - a + 1 }, (_, i) => a + i);
-      image = await clip(page, fieldRect, { indices, labels: indices.map((i) => fields[i].label), count: fields.length }, { pad, width, maxh: shot.maxh });
-    } else if (shot.panel) image = await clip(page, panelRect, shot.panel, { pad, width, maxh: shot.maxh });
-    else if (shot.selector && shot.grow) image = await clip(page, selectorRect, [shot.selector, shot.block ?? 'start'], { pad, width, maxh: shot.maxh });
-    else if (shot.selector) image = await page.locator(shot.selector).first().screenshot();
-    else image = await page.screenshot();
+    if (part) {
+      let found = await page.evaluate(markPart, part);
+      if (found.tab) {
+        await page.locator(`[id="${found.tab}"]`).click({ timeout: ACTION_TIMEOUT });
+        await page.waitForTimeout(400);
+        found = await page.evaluate(markPart, part);
+      }
+      if (found.error) {
+        const panels = shot.panel ? (await page.evaluate(sidePanelsOf)).map((p) => p.title) : [];
+        throw new KitError(`${found.error}${panels.length ? `. Its side panels: ${panels.join(', ')}` : ''}`);
+      }
+      image = await clip(page, { pad: shot.pad ?? 12, width, height, maxh: shot.maxh, block: shot.block });
+    } else if (side) {
+      await page.locator(`[data-side-panel="${side}"]`).evaluate(mark);
+      image = await clip(page, { pad: shot.pad ?? 0, width, height, maxh: shot.maxh, panel: true });
+    } else if (shot.selector) {
+      await page.locator(shot.selector).first().evaluate(mark);
+      if (shot.grow) image = await clip(page, { pad: shot.pad ?? 12, width, height, maxh: shot.maxh, block: shot.block });
+      else {
+        await page.evaluate(hideFloating);
+        image = await page.locator(shot.selector).first().screenshot({ animations: 'disabled' });
+      }
+    } else image = await shoot(page);
     await page.close();
     return image;
   }
@@ -488,24 +633,26 @@ export async function run(args) {
   const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : {};
   let failed = 0;
   for (const { group, shot } of shots) {
+    previewing = usesPreview(shot);
     try {
-      const png = await take(shot);
+      const png = await take(shot, targets.get(shot.name));
       const file = join(SCREENS, `${shot.name}.webp`);
       mkdirSync(dirname(file), { recursive: true });
       const meta = await sharp(png).metadata();
       let image = sharp(png);
-      // maxh for every kind of shot: panels, rows, fields and grow parts are clipped to it already
+      // maxh for every kind of shot: parts are clipped to it already
       const maxPx = shot.maxh ? Math.round(shot.maxh * common.deviceScaleFactor) : 0;
       if (maxPx && meta.height > maxPx) image = image.extract({ left: 0, top: 0, width: meta.width, height: maxPx });
       if (meta.width > MAX_WIDTH) image = image.resize({ width: MAX_WIDTH });
       await image.webp({ quality: 90 }).toFile(file);
-      record[shot.name] = { emdash: session.emdash, siteCommit: session.commit };
+      record[shot.name] = { wagtail: site.wagtail, siteCommit: site.commit };
       console.log(`ok   ${group}: ${shot.name}`);
     } catch (err) {
       failed++;
       console.log(`FAIL ${group}: ${shot.name}: ${err.message.split('\n')[0]}`);
     }
   }
+  previewing = false;
   await browser.close();
   mkdirSync(SCREENS, { recursive: true });
   // a renamed or removed shot leaves its entry behind: drop entries without an image, and list
@@ -516,8 +663,15 @@ export async function run(args) {
   const sorted = Object.fromEntries(Object.keys(record).sort().map((k) => [k, record[k]]));
   writeFileSync(RECORD, `${JSON.stringify(sorted, null, 2)}\n`);
 
-  if (blocked.length) console.log(`\nBlocked ${blocked.length} requests to the website's public domains (${[...blockedHosts].join(', ')}).`);
-  if (external.size) console.log(`Pages also loaded files from: ${[...external].sort().join(', ')}`);
+  if (writes.size) {
+    const list = [...writes].map(([label, n]) => `${label}${n > 1 ? ` (${n})` : ''}`).join(', ');
+    console.log(`\nBlocked ${[...writes.values()].reduce((a, b) => a + b, 0)} requests that would have changed something: ${list}`);
+    if ([...writes.keys()].some((label) => ROUTINE.test(label))) console.log("(Wagtail's editor reports every few seconds who is editing; those reports are blocked too.)");
+  }
+  if (outside.size) {
+    const hosts = [...outside.keys()].sort().map((host) => (ownHosts.has(host.split(':')[0]) ? `${host} (the website's own)` : host));
+    console.log(`Blocked ${[...outside.values()].reduce((a, b) => a + b, 0)} requests to outside this machine: ${hosts.join(', ')}`);
+  }
   if (unlisted.length) {
     console.log(`\nNo shot list names these images any more (renamed or removed?). Delete the ones no article uses:\n${unlisted.map((n) => `  ${relative(ROOT, SCREENS)}/${n}.webp`).join('\n')}`);
   }
