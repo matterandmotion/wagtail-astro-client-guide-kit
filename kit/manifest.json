@@ -1,0 +1,32 @@
+{
+  "name": "wagtail-astro-client-guide-kit",
+  "version": "0.1.0",
+  "repository": "https://github.com/matterandmotion/wagtail-astro-client-guide-kit",
+  "wagtailVerified": [],
+  "starterVerified": [],
+  "kitFiles": [
+    "kit",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md"
+  ],
+  "templateFiles": [
+    ".github/workflows/test.yml",
+    ".gitignore",
+    ".node-version",
+    "astro.config.mjs",
+    "public/_headers",
+    "src/content.config.ts",
+    "src/styles/custom.css",
+    "tsconfig.json",
+    "wrangler.jsonc"
+  ],
+  "guideFiles": [
+    "README.md",
+    "LICENSE",
+    "NOTES.md",
+    "guide.config.json",
+    "src/content/docs/index.mdx"
+  ]
+}

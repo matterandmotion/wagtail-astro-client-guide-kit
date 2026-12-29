@@ -1,0 +1,23 @@
+{
+  "$schema": "./kit/schema/guide.config.schema.json",
+  "title": "Website Guide",
+  "description": "How to update the website in the Wagtail admin.",
+  "language": "en",
+  "site": {
+    "repo": "../website",
+    "url": "",
+    "admin": "",
+    "ref": "HEAD",
+    "port": 4340,
+    "backendPort": 4341
+  },
+  "contact": "",
+  "documented": {
+    "wagtail": null,
+    "starter": null,
+    "siteCommit": null
+  },
+  "privacy": {
+    "allow": []
+  }
+}
