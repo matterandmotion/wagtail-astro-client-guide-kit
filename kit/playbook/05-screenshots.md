@@ -96,8 +96,9 @@ Wagtail version and website commit it came from. After renaming or removing a sh
   - In a list with a highlighted item (a search, a chooser), readers take the highlight for the
     choice. Move it to the item the article names, for example with `['press', 'ArrowDown']`.
   - Typing (`press`, `/` in a rich text field) starts Wagtail's autosave a moment later, from
-    Wagtail 7.3. Shots block the save, and Wagtail then reports a network error. Keep the wait
-    after the last key short, and look at the shot.
+    Wagtail 7.3 (not in the editor's first few seconds). Shots block the save, and Wagtail then
+    shows "Autosave is paused" at the top and "A network error occurred." beside Save draft.
+    Keep the wait after the last key short, and look at the shot.
   - Something that shows only while the pointer is over it: end the actions with that `hover`
     (the kit otherwise moves the pointer away), and look at the shot.
   - A menu that opens upward from a `selector` crop is cut off: take the window, or crop to an
@@ -128,8 +129,9 @@ Shots are read-only:
   web fonts, trackers and the forms' spam check
 
 So a shot can open, click and look, but can't show a change being saved or published: clicking
-**Save draft** or **Publish** in a shot brings up Wagtail's network error message. Show the
-button, or the dialog before it's confirmed, and describe the result in words.
+**Save draft** or **Publish** in a shot brings up Wagtail's "A network error occurred" dialog
+(with Save draft and View latest version). Show the button, or the dialog before it's
+confirmed, and describe the result in words.
 
 ## Look at every one: check can't
 
@@ -174,10 +176,11 @@ Write the text around these differences, and check the alt text says only what t
   has never been sent anything ("Your most recent edits" is empty, for example). A reader
   always sees their own. Crop those parts out, or say in the article what the reader sees
   instead.
-- **Nothing waits for a rebuild.** The local website isn't rebuilt when something is published,
-  and Deployments has no real rebuilds to show: the copy has no deploy hook, so any it records
-  are Skipped. Describe the statuses readers see from the starter's docs, and show only what
-  the local copy shows.
+- **Nothing waits for a rebuild.** The local website isn't rebuilt when something is published
+  (it shows the content as it was when it started; Preview shows later changes), and the copy
+  has no deploy hook: Deployments says "No deployments yet." and the dashboard "The website has
+  not been deployed from the CMS yet." Describe the statuses readers see from the starter's
+  docs, crop those messages out, and show only what the local copy shows.
 
 ## In articles
 

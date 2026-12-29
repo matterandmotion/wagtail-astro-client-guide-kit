@@ -124,7 +124,7 @@
       "docs": "https://guide.wagtail.org/en/how-to-guides/manage-pages/",
       "cover": [
         "The toolbar as each field offers it (the field tables list its features): headings, bold, italic, lists, links, a horizontal line",
-        "Typing / at the start of a line to insert a heading, a list, an image or an embed",
+        "Typing / at the start of a line for a menu of what the field allows, such as Heading 2, Heading 3, Numbered list, Bulleted list, Link, Document, Image and Embed",
         "Links: Internal link (a page), External link, Email link, Phone link, Anchor link, and links to documents; a link to a page that isn't live shows as plain text on the website",
         "Images in text: Format (Full width, Left-aligned, Right-aligned), Alt text and Image is decorative, and what this site's design does with each format",
         "Embeds: pasting a YouTube, Vimeo or other address; an embed the website can't fetch shows as a plain link",
@@ -140,7 +140,7 @@
       "cover": [
         "Adding a block with + (Insert a block): the block chooser, its search, and block previews where the site has them",
         "Move up, Move down, Drag, Duplicate and Delete on each block, and collapsing a block",
-        "Sections inside a block that start collapsed (such as settings), where this site groups a block's fields",
+        "Sections inside a block that start collapsed (a section named settings does), where this site groups a block's fields; the starter's own blocks have none",
         "Which blocks this site offers where, and the fewest and most blocks a field takes (the field tables)"
       ],
       "changes": [
@@ -237,9 +237,9 @@
       "area": "Getting started",
       "docs": "https://guide.wagtail.org/en/reference/content-checks/",
       "cover": [
-        "The Checks panel button in the page editor: Content metrics (Words, Reading time, Readability), This data explained, and the issues found, with Show issue",
-        "What the panel shows on this site: it reads the preview, which comes from the website, so check on the local copy whether it reports anything before describing it",
-        "Where it runs: the empty meta description check flags pages without a Meta description of their own, although this site then uses the page's intro or excerpt or the default description"
+        "The Checks panel button in the page editor: Content metrics (Words, Reading time, Readability), This data explained, and Issues found, with Show issue",
+        "On starter sites the panel finds nothing: its checks read the preview, which the website shows from its own address, so Words, Reading time and Readability stay at \"-\" and Issues found at 0 (checked on Wagtail 7.4.5 with starter 0.2.2). Say so, or mark the item not applicable, unless this site's local copy shows more",
+        "Where it would run: the empty meta description check flags pages without a Meta description of their own, although this site then uses the page's intro or excerpt or the default description"
       ],
       "changes": [
         { "version": "7.4.0", "note": "Issues are marked in the preview, and a new check flags an empty meta description." },

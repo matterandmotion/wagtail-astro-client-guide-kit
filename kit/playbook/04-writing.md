@@ -196,7 +196,11 @@ Why, and what to do instead.
   names a missing import before it builds.
 - **`<Fields>`** labels come from the model; names are the fields' names in `model.json`. It
   also takes `tab`, `group`, `only`, `skip`, `from` and `to`, `notes` and `help={false}` (the
-  comment at the top of `kit/components/Fields.astro` shows each). An unknown page type,
+  comment at the top of `kit/components/Fields.astro` shows each). The Notes column already
+  says, by itself, what the model knows: the choices, rows, blocks and formatting a field
+  offers, its limits, what a chooser picks from ("Chosen from People."), its starting value
+  and its help text. Write `notes` only for what the model can't know, such as where the
+  website shows the field. An unknown page type,
   snippet, setting, block, tab, group or field stops the build: run `npm run discover` after
   the site changes.
 - **Every `<Screen>` needs alt text** that says what the screenshot shows. Screenshots not

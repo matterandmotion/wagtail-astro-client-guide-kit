@@ -21,15 +21,18 @@ unless the developer decides otherwise ([08 Publishing](08-publishing.md)).
 1. **`guide.config.json`**:
    - `title`: "<Client>: Website Guide", or what the developer prefers
    - `description`: one sentence
-   - `site.repo`: the path to the website's git checkout, relative to this file, e.g.
-     `"../acme-website"`. It's a wagtail-astro-starter site, with `backend/` and `frontend/`.
+   - `site.repo`: the path to the website's git checkout, relative to this file (e.g.
+     `"../acme-website"`) or absolute. It's a wagtail-astro-starter site, with `backend/` and
+     `frontend/`.
    - `site.url`: the live website's address, e.g. `"https://www.acme.example"`. The guide names
      it, and screenshots never load anything from it.
    - `site.admin`: the live Wagtail admin's address, e.g. `"https://cms.acme.example/admin/"`.
      On starter sites it isn't on the website's address. The guide tells readers to sign in
      there; the kit never opens it. Ask the developer if the website repo doesn't say.
    - `site.ref`: the branch or commit to document; `HEAD` is whatever is checked out. Ask
-     which one is live.
+     which one is live, and set its commit hash while you write: a branch or `HEAD` moves when
+     the developers commit, and the local copy then starts over at the new commit (the kit warns
+     when it does).
    - `site.port` and `site.backendPort`: two free ports for the local copy, the website and the
      backend with its admin (defaults 4340 and 4341)
    - `contact`: who the client asks for changes in the code: an email address or a short phrase
