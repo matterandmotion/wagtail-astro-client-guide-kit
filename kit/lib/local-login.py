@@ -19,7 +19,8 @@ login = email if field == "email" else "admin"
 user = User._default_manager.filter(**{field: login}).first() or User(**{field: login})
 if hasattr(user, "email"):
     user.email = email
-for name, value in (("first_name", "Site"), ("last_name", "Admin")):
+# a made-up person: screenshots show the name in the sidebar, page history and lock notices
+for name, value in (("first_name", "Alex"), ("last_name", "Morgan")):
     if hasattr(user, name) and not getattr(user, name):
         setattr(user, name, value)
 user.is_active = True
