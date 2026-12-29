@@ -1,7 +1,7 @@
 /**
  * Read-only access to the website's git repository. Nothing here writes to it: files are read
- * from a commit with `git show`, never from the working tree, so uncommitted changes and local
- * databases in the website repo are never touched.
+ * from a commit with `git show`, never from the working tree, so uncommitted changes, local
+ * databases and env files in the website repo are never touched.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -30,7 +30,11 @@ export function checkRepo(repo) {
 
 /** The full commit hash a ref (HEAD, a branch, a tag) points at. */
 export function resolveCommit(repo, ref) {
-  return git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  try {
+    return git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  } catch {
+    throw new KitError(`"${ref}" (site.ref in guide.config.json) isn't a commit, branch or tag in the website repo ${repo}.`);
+  }
 }
 
 /** A file's text at a commit, or null when the commit has no such file. */
@@ -42,46 +46,82 @@ export function readAt(repo, commit, path) {
   }
 }
 
-/** The website's package.json at a commit (parsed), or null. */
-export function packageJsonAt(repo, commit) {
-  const text = readAt(repo, commit, 'package.json');
-  if (text === null) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new KitError(`The website's package.json at ${commit.slice(0, 7)} isn't valid JSON.`);
-  }
+/** Every file path at a commit, optionally only under `dir`. */
+export function filesAt(repo, commit, dir = '') {
+  const out = git(repo, ['ls-tree', '-r', '--name-only', commit, ...(dir ? ['--', dir] : [])]);
+  return out ? out.split('\n') : [];
 }
 
 /**
- * Where EmDash finds the website's seed file, in EmDash's own order: .emdash/seed.json, then
- * package.json's "emdash": { "seed": ... }, then seed/seed.json. Returns the repo-relative path,
- * or null when the site has none (EmDash then uses its built-in default).
+ * What a site built with wagtail-astro-starter has: a Wagtail backend run with uv, and an Astro
+ * frontend installed with pnpm. The kit needs every one of these files.
  */
-export function findSeedPath(repo, commit) {
-  const has = (path) => readAt(repo, commit, path) !== null;
-  if (has('.emdash/seed.json')) return '.emdash/seed.json';
-  const declared = packageJsonAt(repo, commit)?.emdash?.seed;
-  if (typeof declared === 'string' && has(declared.replace(/^\.\//, ''))) return declared.replace(/^\.\//, '');
-  if (has('seed/seed.json')) return 'seed/seed.json';
+export const LAYOUT = ['backend/manage.py', 'backend/pyproject.toml', 'backend/uv.lock', 'frontend/package.json', 'frontend/pnpm-lock.yaml'];
+
+/** The files from LAYOUT the website lacks at a commit (empty: it looks like a starter site). */
+export function missingLayout(repo, commit) {
+  const present = new Set(filesAt(repo, commit).filter((f) => LAYOUT.includes(f)));
+  return LAYOUT.filter((f) => !present.has(f));
+}
+
+/** Throws unless the website at `commit` has the starter's layout (backend/ and frontend/). */
+export function checkLayout(repo, commit) {
+  const missing = missingLayout(repo, commit);
+  if (!missing.length) return;
+  throw new KitError(
+    `The website at ${commit.slice(0, 7)} doesn't look like a wagtail-astro-starter site: it has no ${missing.join(', ')}. ` +
+      'The kit expects a Wagtail backend in backend/ (run with uv) and an Astro frontend in frontend/ (installed with pnpm). Check site.repo in guide.config.json.',
+  );
+}
+
+/** The version of a package pinned in a uv.lock file's text, or null. */
+export function lockedVersion(uvLock, name) {
+  if (!uvLock) return null;
+  const normal = (n) => n.toLowerCase().replace(/[-_.]+/g, '-');
+  for (const block of uvLock.split(/^\[\[package\]\]$/m).slice(1)) {
+    const pkg = /^name = "([^"]+)"$/m.exec(block)?.[1];
+    if (pkg && normal(pkg) === normal(name)) return /^version = "([^"]+)"$/m.exec(block)?.[1] ?? null;
+  }
   return null;
 }
 
-/** The website's package manager, from the lockfile at a commit. */
-export function packageManagerAt(repo, commit) {
-  const declared = packageJsonAt(repo, commit)?.packageManager;
-  if (typeof declared === 'string') {
-    const name = declared.split('@')[0];
-    if (['npm', 'pnpm', 'yarn', 'bun'].includes(name)) return name;
-  }
-  if (readAt(repo, commit, 'pnpm-lock.yaml') !== null) return 'pnpm';
-  if (readAt(repo, commit, 'yarn.lock') !== null) return 'yarn';
-  if (readAt(repo, commit, 'bun.lock') !== null || readAt(repo, commit, 'bun.lockb') !== null) return 'bun';
-  return 'npm';
+/** The `version` in the [project] table of a pyproject.toml file's text, or null. */
+export function projectVersion(pyproject) {
+  if (!pyproject) return null;
+  const table = /^\[project\][^\n]*\n([\s\S]*?)(?=^\[|$(?![\s\S]))/m.exec(pyproject)?.[1] ?? '';
+  return /^version\s*=\s*["']([^"']+)["']/m.exec(table)?.[1] ?? null;
 }
 
-/** The EmDash version range the website asks for in package.json, or null. */
-export function emdashRangeAt(repo, commit) {
-  const pkg = packageJsonAt(repo, commit);
-  return pkg?.dependencies?.emdash ?? pkg?.devDependencies?.emdash ?? null;
+/**
+ * What the kit can tell about the website at a commit without running it: the Wagtail and Django
+ * versions in backend/uv.lock, the Python version uv installs (backend/.python-version), the
+ * starter version the backend carries (backend/pyproject.toml), and the pnpm version and Node
+ * range the frontend asks for (frontend/package.json).
+ */
+export function siteFactsAt(repo, commit) {
+  const lock = readAt(repo, commit, 'backend/uv.lock');
+  let pnpm = null;
+  let node = null;
+  try {
+    const pkg = JSON.parse(readAt(repo, commit, 'frontend/package.json') ?? '{}');
+    if (typeof pkg.packageManager === 'string' && pkg.packageManager.startsWith('pnpm@')) pnpm = pkg.packageManager.slice(5).split('+')[0];
+    if (typeof pkg.engines?.node === 'string') node = pkg.engines.node;
+  } catch {}
+  return {
+    wagtail: lockedVersion(lock, 'wagtail'),
+    django: lockedVersion(lock, 'django'),
+    python: readAt(repo, commit, 'backend/.python-version')?.trim() || null,
+    starter: projectVersion(readAt(repo, commit, 'backend/pyproject.toml')),
+    pnpm,
+    node,
+  };
+}
+
+/**
+ * The lowest Node version a simple engines range (">=24.22.0", "^24.22", "24") allows, as
+ * [major, minor, patch], or null for ranges the kit doesn't read.
+ */
+export function minimumNode(range) {
+  const m = /^\s*(?:>=|\^|~)?\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?\s*$/.exec(range ?? '');
+  return m ? [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)] : null;
 }
