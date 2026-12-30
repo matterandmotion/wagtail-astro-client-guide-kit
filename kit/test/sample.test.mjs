@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { KitError } from '../lib/config.mjs';
 import { DJANGO_BOOTSTRAP, readKitJson, runPython } from '../lib/backend.mjs';
 import {
   DATABASE_ENV,
-  copySqlite,
+  backupSqlite,
   databaseCandidates,
   databaseSource,
   exportBootstrap,
@@ -65,7 +65,7 @@ test("a bootstrap the export can't change is refused", () => {
 });
 
 test("the kit's Python files compile", { skip: !python3 && 'no python3 here' }, () => {
-  for (const file of [join(KIT_LIB, 'sample-export.py'), join(KIT_LIB, 'sample-load.py'), new URL('../templates/local-data.py', import.meta.url).pathname]) {
+  for (const file of [join(KIT_LIB, 'sample-export.py'), join(KIT_LIB, 'sample-load.py'), join(KIT_LIB, 'sqlite-backup.py'), new URL('../templates/local-data.py', import.meta.url).pathname]) {
     execFileSync(python3, ['-I', '-c', 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")', file]);
   }
 });
@@ -103,13 +103,47 @@ test('lists the SQLite files in the usual places, newest first, by what they hol
   assert.deepEqual(databaseCandidates(repo).map((c) => c.rel), [join('backend', 'db.sqlite3'), 'old.db']);
 });
 
-test('a SQLite copy takes its write-ahead log along', (t) => {
+// A server writing to the database: WAL mode, its last rows still only in the write-ahead log
+// (no checkpoint), and the connection kept open until stdin closes.
+const WRITER = `
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], isolation_level=None)
+db.execute("PRAGMA journal_mode=WAL")
+db.execute("PRAGMA wal_autocheckpoint=0")
+db.execute("CREATE TABLE IF NOT EXISTS pages (title TEXT)")
+db.executemany("INSERT INTO pages VALUES (?)", [(f"page {i}",) for i in range(500)])
+print("ready", flush=True)
+sys.stdin.read()
+db.close()
+`;
+
+test("a SQLite database is copied with SQLite's backup API: whole while a server writes to it, and never written", { skip: (!python3 || process.platform === 'win32') && 'needs python3 (and a POSIX .venv layout)' }, async (t) => {
   const dir = tempDir(t);
-  writeFileSync(join(dir, 'db.sqlite3'), 'main');
-  writeFileSync(join(dir, 'db.sqlite3-wal'), 'wal');
-  copySqlite(join(dir, 'db.sqlite3'), join(dir, 'copy.sqlite3'));
-  assert.equal(readFileSync(join(dir, 'copy.sqlite3-wal'), 'utf8'), 'wal');
-  assert.ok(!existsSync(join(dir, 'copy.sqlite3-shm')));
+  const backend = join(dir, 'backend');
+  mkdirSync(join(backend, '.venv', 'bin'), { recursive: true });
+  symlinkSync(python3, join(backend, '.venv', 'bin', 'python'));
+  const file = join(dir, 'db with spaces.sqlite3');
+  const writer = spawn(python3, ['-I', '-c', WRITER, file], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => writer.kill());
+  await new Promise((resolveReady, reject) => {
+    writer.stdout.on('data', (d) => String(d).includes('ready') && resolveReady());
+    writer.on('exit', (code) => reject(new Error(`the writer stopped (${code})`)));
+  });
+  assert.ok(existsSync(`${file}-wal`), 'rows wait in the write-ahead log');
+  const hash = (f) => createHash('sha1').update(readFileSync(f)).digest('hex');
+  const before = [hash(file), hash(`${file}-wal`)];
+
+  const copy = join(dir, 'copy.sqlite3');
+  const { bytes, ms } = await backupSqlite({ backendDir: backend, env: { PATH: process.env.PATH }, file, target: copy });
+  assert.ok(bytes > 0 && ms >= 0);
+  const count = execFileSync(python3, ['-I', '-c', 'import sqlite3, sys; print(sqlite3.connect(sys.argv[1]).execute("select count(*) from pages").fetchone()[0])', copy], { encoding: 'utf8' });
+  assert.equal(count.trim(), '500', 'the copy holds the rows still in the log');
+  assert.ok(!existsSync(`${copy}-wal`), 'the copy stands on its own');
+  assert.deepEqual([hash(file), hash(`${file}-wal`)], before, 'the database is unchanged');
+
+  await assert.rejects(backupSqlite({ backendDir: backend, env: { PATH: process.env.PATH }, file, target: copy }), /already exists/, 'never over an existing file');
+  await assert.rejects(backupSqlite({ backendDir: backend, env: { PATH: process.env.PATH }, file: join(dir, 'none.sqlite3'), target: join(dir, 'c2') }), KitError);
+  writer.stdin.end();
 });
 
 test("models that look like people's data are recognised by whole words, CamelCase too", () => {
