@@ -35,7 +35,7 @@ async function help() {
     lines.push(`  ${name.padEnd(16)}${command.summary}`);
   }
   lines.push(`  ${'help'.padEnd(16)}This list. "help <command>" shows a command's options.`);
-  lines.push('', 'Short forms: npm run site | discover | sample:export | shots | coverage | check | access | deploy');
+  lines.push('', 'Short forms: npm run site | discover | admin-map | sample:export | shots | coverage | check | access | deploy');
   console.log(lines.join('\n'));
 }
 
