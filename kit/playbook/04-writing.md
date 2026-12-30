@@ -130,6 +130,26 @@ private address. Don't describe features the site doesn't have.
    pick.
 3. What to check on the website afterwards (once the rebuild is done), and how to undo.
 
+### The editing screens at a glance (`start/`)
+
+What each screen looks like before readers click it. Start from
+[the template](../templates/editing-screens.mdx): copy it to `start/editing-screens.mdx`, give it
+the `sidebar.order` after the admin tour, and fill it in from the site's own page types and the
+screens the guide covers.
+
+1. **One section per page type the guide documents:** how to open its editor (with a marked
+   shot of the click when it isn't obvious), then one subsection per tab, in the editor's order:
+   a marked screenshot of the tab, **one line** on what's on it, and a link to the article that
+   explains it. The first tab's shot is the editor as it opens, with every tab showing.
+2. **"The other screens":** the page tree, the image library and one image, documents if the site
+   uses them, the Settings menu and the settings the guide documents, Redirects, Deployments,
+   Users. For each: where it sits (**Sidebar › Settings › Search & social**), a screenshot with
+   that sidebar entry marked, one line, and a link.
+3. **A visual index only:** no steps, no field lists, nothing the detailed articles say. If an
+   entry needs more than its line, it belongs in the article it links to.
+
+Shots: [05](05-screenshots.md#the-editing-screens-at-a-glance).
+
 ### A part of the admin (most checklist items)
 
 Cover what `npm run coverage -- --details` lists for the item, **as this site has it**:
@@ -145,11 +165,12 @@ doesn't use, and mark it not applicable in `coverage.json`.
 - What the guide is for
 - The admin's address (`site.admin` in `guide.config.json`), and that it isn't the website's
 - The site in short: languages, the kinds of page and content, anything special
-- Where to start (Starlight's `CardGrid` and `LinkCard`)
+- Where to start (Starlight's `CardGrid` and `LinkCard`), first of all
+  [the editing screens at a glance](#the-editing-screens-at-a-glance-start)
 - **About the screenshots:** they come from a copy of the site on a developer's computer, so
   their content and dates can differ from the live site, while the fields, buttons and steps
   are the same. They show an administrator's view, and the name in them, Alex Morgan, is made
-  up. Say it if the content is sample content.
+  up. Say it if the content is sample content, and that an orange ring marks what to click.
 
 ### What's fixed in the design (`help/`)
 

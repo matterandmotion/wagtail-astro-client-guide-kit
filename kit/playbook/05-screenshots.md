@@ -111,6 +111,58 @@ Wagtail version and website commit it came from. After renaming or removing a sh
     none, so make them in `sample/local-data.py`, or describe them in words.
   - If nothing can show it, describe it in words instead of faking it.
 
+## Marking where to click
+
+`mark` draws an orange ring around an element, after the shot's `actions`, for a step that
+tells readers where to click:
+
+```js
+{ name: 'pages/works-grid-tab', page: '/', mark: 'role=tab[name="Works grid"]' },
+{
+  name: 'pages/open-home-editor',
+  actions: [['click', 'role=button[name="Pages"]'], ['wait', 1000]],
+  mark: ['role=button[name="Pages"]', 'role=link[name="Edit \'Home\'"]'],
+  maxh: 330,
+},
+```
+
+- **Only for "where to click" shots:** a tab, a sidebar entry, a pencil, a button in a menu:
+  something readers may not find from the words alone. Not every shot: a ring on a shot of a
+  form's fields only adds noise.
+- **One thing per shot,** two when they're far apart (a menu and the item in it). Rings around
+  neighbouring items run into each other.
+- **Show where it sits.** Take the window at the normal width (1280), or a crop wide enough
+  to show what's around it: readers look for the place, not only the thing.
+- **The selector works as in `actions`:** `role=tab[name="Promote"]`;
+  `role=link[name="Images" s]` (`s`: exactly that name, so not "99 Images" on the dashboard);
+  `.sidebar >> role=button[name="Settings" s]` for a sidebar entry. A mark that finds nothing
+  visible fails the shot, and names it.
+- **The ring sits over the page:** nothing moves. It hides with its element, and the sidebar is
+  hidden while a part of the admin is captured (`fields`, `row`, `panel`, a `selector` with
+  `grow`): mark a sidebar entry in a window shot.
+- Say once, under "About the screenshots" on the Welcome page, that an orange ring marks what to
+  click.
+
+## The editing screens at a glance
+
+The visual index early in Getting started ([04](04-writing.md#the-editing-screens-at-a-glance-start)):
+whole screens at the normal window size, shown small in the article (`<Screen … width={640} />`),
+each with what opens it marked.
+- **Each page type's editor:** one shot per tab, with `tab` to open it and `mark` on the same
+  tab (the first tab without `tab`). `npm run coverage -- --details` lists each page type's
+  tabs under `editing-screens`.
+
+  ```js
+  const tab = (name) => `role=tab[name="${name}"]`;
+  { name: 'start/glance-home', page: '/', mark: tab('Content') },
+  { name: 'start/glance-home-promote', page: '/', tab: 'Promote', mark: tab('Promote') },
+  ```
+- **The other screens:** a window shot of each, with the sidebar entry that opens it marked
+  (`mark: '.sidebar >> role=link[name="Images" s]'`); for a screen under Settings, **Settings**.
+  One more shot shows the Settings menu open.
+- **Where the local copy can't show the live state** (Deployments has no rebuilds), use the shot
+  the guide already has, cropped as it is, rather than marking a misleading one.
+
 ## Whose view
 
 The local copy signs in as Alex Morgan, an administrator, so every admin shot is an

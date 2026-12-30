@@ -5,8 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { djangoScriptArgs, readKitJson } from '../lib/backend.mjs';
-import { actionError, kindOf, loadShots, shotProblem, targetOf, usesPreview, writeLabel } from '../commands/shots.mjs';
-import { markedRect, markPart, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
+import { actionError, kindOf, loadShots, markError, shotProblem, targetOf, usesPreview, writeLabel } from '../commands/shots.mjs';
+import { hideFloating, markedRect, markPart, ringAround, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
 
 test('a failed action names its step and says what to check', () => {
   const action = ['click', 'text=Enter'];
@@ -17,6 +17,13 @@ test('a failed action names its step and says what to check', () => {
   );
   const other = new Error('locator.selectOption: Error: Element is not a <select> element\nCall log: …');
   assert.equal(actionError(0, 1, ['select', 'div', 'a'], other), 'action 1 of 1, ["select","div","a"]: locator.selectOption: Error: Element is not a <select> element');
+});
+
+test('a mark that finds nothing says what to check', () => {
+  assert.equal(
+    markError('role=tab[name="Works grid"]'),
+    'mark: nothing on the page matched "role=tab[name=\\"Works grid\\"]" within 10 s, or it stayed hidden. Check the selector on the page, or open what holds it with actions first (a menu, a tab, a collapsed section)',
+  );
 });
 
 test('shots that can be taken pass as written', () => {
@@ -41,6 +48,10 @@ test('shots that can be taken pass as written', () => {
     { name: 'a', kind: 'site', path: '/about/', selector: 'header', actions: [['click', 'text=Menu']], wait: 'nav' },
     { name: 'a', preview: '/about/' },
     { name: 'a', kind: 'site', preview: 6, maxh: 600 },
+    { name: 'a', page: '/', tab: 'Works grid', mark: 'role=tab[name="Works grid"]' },
+    { name: 'a', list: ['pages', '/'], mark: ['role=button[name="Add child page"]', 'text=Home'] },
+    { name: 'a', kind: 'site', path: '/', mark: '#works-button' },
+    { name: 'a', signedOut: true, mark: 'text=Forgotten password?' },
   ];
   for (const shot of good) assert.equal(shotProblem(shot), null, JSON.stringify(shot));
 });
@@ -68,6 +79,9 @@ test("shots that can't be taken say why", () => {
     [{ name: 'a', list: 'images', tab: 'Promote' }, /tab need an editor/],
     [{ name: 'a', page: '/', fields: ['title'] }, /fields is \[first, last\]/],
     [{ name: 'a', page: '/', row: ['body', -1] }, /row is \[field name, n\]/],
+    [{ name: 'a', mark: '' }, /mark is a selector, or a list of selectors/],
+    [{ name: 'a', mark: [] }, /mark is a selector, or a list of selectors/],
+    [{ name: 'a', kind: 'site', path: '/', mark: ['#menu', 3] }, /mark is a selector, or a list of selectors/],
   ];
   for (const [shot, why] of cases) assert.match(shotProblem(shot) ?? 'no problem', why, JSON.stringify(shot));
 });
@@ -205,6 +219,45 @@ test('the page scripts find fields, rows, sections, tabs and side panels in the 
     await page.evaluate(markPart, { fields: ['hero_heading', 'hero_text'] });
     const r = await page.evaluate(markedRect, { pad: 12 });
     assert.ok(r.b > r.y && r.r > r.x, JSON.stringify(r));
+  } finally {
+    await page.close();
+  }
+});
+
+test('a mark rings its element over the page, follows it, and hides with it', { skip: !browser && "no Playwright Chromium here (npx playwright install chromium)" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 800, height: 400 } });
+  try {
+    await page.setContent(`<!doctype html><html><body style="margin: 0">
+      <nav id="sidebar" style="position: fixed; left: 0; top: 0; width: 120px; height: 100%"><a id="side-item" style="display: block; height: 40px">Settings</a></nav>
+      <main style="margin-left: 120px; height: 2000px"><div style="height: 100px"></div>
+        <a id="tab" role="tab" style="display: inline-block; margin-left: 50px; width: 100px; height: 30px">Works grid</a></main>
+    </body></html>`);
+    const box = (sel) => page.evaluate((s) => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }, sel);
+    const before = await box('#tab');
+    assert.equal(await page.locator('#tab').evaluate(ringAround), 1);
+    assert.equal(await page.locator('#side-item').evaluate(ringAround), 2);
+    // nothing on the page moved; the ring sits 4 px out from the element, 3 px wide
+    assert.deepEqual(await box('#tab'), before);
+    const ring = '[data-kit-mark-layer] > div:nth-child(1)';
+    assert.deepEqual(await box(ring), { left: before.left - 7, top: before.top - 7, right: before.right + 7, bottom: before.bottom + 7 });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-kit-mark-layer]')).pointerEvents), 'none');
+    // a ring at the window's edge is kept inside it
+    assert.equal((await box('[data-kit-mark-layer] > div:nth-child(2)')).left, 1);
+    // it follows its element when the page scrolls
+    await page.evaluate(() => scrollTo({ top: 60, behavior: 'instant' }));
+    await page.waitForTimeout(100);
+    assert.equal((await box(ring)).top, before.top - 60 - 7);
+    // hiding the floating parts keeps the rings, but a ring hides with its element
+    await page.locator('#tab').evaluate((el) => el.setAttribute('data-kit-target', ''));
+    await page.evaluate(hideFloating);
+    await page.waitForTimeout(100);
+    const shown = (n) => page.evaluate((i) => getComputedStyle(document.querySelector(`[data-kit-mark-layer] > div:nth-child(${i})`)).display !== 'none', n);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-kit-mark-layer]')).visibility), 'visible');
+    assert.equal(await shown(1), true);
+    assert.equal(await shown(2), false, 'the hidden sidebar\'s item has no ring');
   } finally {
     await page.close();
   }

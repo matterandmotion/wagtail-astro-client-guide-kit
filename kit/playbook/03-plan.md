@@ -156,7 +156,7 @@ around Wagtail's structure. A shape that works:
 | Sidebar group | Folder | Holds |
 | --- | --- | --- |
 | Welcome | `index.mdx` | What the guide is, the site in short, where to start, about the screenshots |
-| Getting started | `start/` | Signing in, a tour of the admin, pages and the page tree, the kinds of field, the page editor, saving and publishing (drafts, publishing, when the website changes, previews, scheduling, taking pages off the site, history, two people on one page) |
+| Getting started | `start/` | Signing in, a tour of the admin, **the editing screens at a glance**, pages and the page tree, the kinds of field, the page editor, saving and publishing (drafts, publishing, when the website changes, previews, scheduling, taking pages off the site, history, two people on one page) |
 | Page by page | `pages/` | One article per page (or kind of page) of the website, top to bottom |
 | The site's own groups | e.g. `journal/`, `team/` | Content the client adds often (writing an article, adding a person), and the site's own admin screens |
 | Languages | `languages/` | Only for multilingual sites |
@@ -164,6 +164,13 @@ around Wagtail's structure. A shape that works:
 | Site-wide | `site/` | The menu and the footer, settings, search engines and sharing, redirects, Deployments, the site's status (after launch) |
 | People | `people/` | Users and groups, your account |
 | Help | `help/` | What's fixed in the design, troubleshooting, areas for the developers |
+
+**Every guide has "The editing screens at a glance"** (`start/editing-screens.mdx`, the
+checklist's `editing-screens`), right after the tour of the admin: a picture of each screen
+readers will open, before the articles that explain them. Plan it with the page types the guide
+documents and their tabs (`npm run coverage -- --details` lists them), and the other screens the
+plan covers. It's a visual index: the other items are documented in the articles its entries
+link to, never in it ([04](04-writing.md#the-editing-screens-at-a-glance-start)).
 
 Then map every `coverage.json` item to an article and an anchor. One article often covers
 several items. Most `page:…` items are covered by a "Page by page" article, `snippet:…` items

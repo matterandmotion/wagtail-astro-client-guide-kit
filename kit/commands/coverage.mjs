@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { KitError, ROOT } from '../lib/config.mjs';
-import { compareVersions, requiredItems, syncCoverage, unverifiedVersions } from '../lib/coverage.mjs';
+import { compareVersions, requiredItems, SITE_LISTS, syncCoverage, unverifiedVersions } from '../lib/coverage.mjs';
 
 export const summary = 'Add what the guide must cover to coverage.json, and list what is left.';
 export const usage = `Usage: npm run coverage [-- --details] [--all]
@@ -27,8 +27,9 @@ Fields deliberately left out of the field tables go under "fields", by item id a
 ("page:*" stands for every page type, for the fields they all share.)
 
 --details  for each item still to do, also print what an article about it should cover, the
-           Wagtail docs page, and what changed in which Wagtail (or starter) version, marking
-           the changes this site's version has
+           Wagtail docs page, what changed in which Wagtail (or starter) version, marking
+           the changes this site's version has, and for some items what this site has (for
+           editing-screens, each page type's tabs)
 --all      list every item, not only those still to do (with --details: after a Wagtail or
            starter update, to recheck the articles that are already written)`;
 
@@ -106,6 +107,10 @@ export async function run(args = []) {
       const detail = values.details && byId.get(item.id);
       if (detail) {
         for (const c of detail.cover ?? []) console.log(`      - ${c}`);
+        if (detail.siteList) {
+          console.log('      on this site (src/data/site/model.json):');
+          for (const line of SITE_LISTS[detail.siteList](model, coverage)) console.log(`        ${line}`);
+        }
         if (detail.docs) console.log(`      docs: ${detail.docs}`);
         for (const ch of detail.changes ?? []) {
           const name = ch.starter ? `starter ${ch.starter}` : ch.version;

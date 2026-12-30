@@ -12,7 +12,7 @@ own files:
 | --- | --- |
 | `playbook/` | How to write a guide, step by step; `AGENTS.md` links into it |
 | `checklist/` | Every part of the Wagtail admin, and of what wagtail-astro-starter adds to it, that a guide may need to cover, with what changed in which version |
-| `templates/` | Starting points for a guide's `README.md` and `sample/local-data.py`, and an optional deploy workflow (`deploy.yml`) |
+| `templates/` | Starting points for a guide's `README.md`, `sample/local-data.py` and its article "The editing screens at a glance" (`editing-screens.mdx`), and an optional deploy workflow (`deploy.yml`) |
 | `bin/kit.mjs` | The command line: `npm run kit -- help` |
 | `commands/` | One file per command |
 | `components/` | Astro components for the articles (`<Fields>`, `<Screen>`), imported as `@kit/components/…` |

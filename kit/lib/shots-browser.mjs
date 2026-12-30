@@ -89,14 +89,68 @@ export function mark(el) {
 }
 
 /**
+ * Draws a ring around an element (a shot's `mark`), to show readers where to click. The ring is
+ * drawn on a layer over the page, so the page's layout doesn't move, and is kept on its element
+ * while the page scrolls or the window grows. It disappears while the element is hidden (for
+ * example the sidebar, hidden while a part of the admin is captured). Returns the number of rings.
+ */
+export function ringAround(el) {
+  let layer = document.querySelector('[data-kit-mark-layer]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.setAttribute('data-kit-mark-layer', '');
+    layer.style.cssText = 'position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; overflow: hidden;';
+    document.body.appendChild(layer);
+    const rings = [];
+    // the gap between the element and the ring, and the ring's width, in CSS pixels
+    const gap = 4;
+    const width = 3;
+    const place = () => {
+      for (const { target, ring } of rings) {
+        const r = target.getBoundingClientRect();
+        const shown = target.isConnected && r.width > 0 && r.height > 0 && target.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+        ring.style.display = shown ? 'block' : 'none';
+        if (!shown) continue;
+        // kept inside the window, so a ring around something at its edge (a sidebar item) shows whole
+        const out = gap + width;
+        const left = Math.max(r.left - out, 1);
+        const top = Math.max(r.top - out, 1);
+        const right = Math.min(r.right + out, innerWidth - 1);
+        const bottom = Math.min(r.bottom + out, innerHeight - 1);
+        Object.assign(ring.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+      }
+    };
+    layer.kitAdd = (target) => {
+      const ring = document.createElement('div');
+      // a strong orange that reads on the admin's white, its dark sidebar and its teal buttons,
+      // with a thin white edge for dark backgrounds and photographs
+      ring.style.cssText = `position: absolute; box-sizing: border-box; border: ${width}px solid #ff6a00; border-radius: 8px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.6);`;
+      layer.appendChild(ring);
+      rings.push({ target, ring });
+      place();
+    };
+    addEventListener('scroll', place, { capture: true, passive: true });
+    addEventListener('resize', place);
+    const follow = () => {
+      place();
+      requestAnimationFrame(follow);
+    };
+    requestAnimationFrame(follow);
+  }
+  layer.kitAdd(el);
+  return layer.children.length;
+}
+
+/**
  * Hides the page's fixed and sticky parts (the admin's sticky header and action bar, the
  * sidebar, a site's floating header or cookie bar) that are neither inside nor around the marked
- * parts, so they don't cover them. Layout doesn't change.
+ * parts, so they don't cover them. Layout doesn't change. The rings of `mark` stay.
  */
 export function hideFloating() {
   const targets = [...document.querySelectorAll('[data-kit-target]')];
   let hidden = 0;
   for (const el of document.querySelectorAll('body *')) {
+    if (el.closest('[data-kit-mark-layer]')) continue;
     const { position } = getComputedStyle(el);
     if ((position === 'fixed' || position === 'sticky') && !targets.some((t) => el.contains(t) || t.contains(el))) {
       el.style.setProperty('visibility', 'hidden', 'important');

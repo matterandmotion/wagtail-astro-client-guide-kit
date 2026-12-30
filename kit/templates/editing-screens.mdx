@@ -1,0 +1,123 @@
+---
+title: The editing screens at a glance
+description: What each screen of the admin looks like before you open it, what opens it, and where it's explained.
+sidebar:
+  # right after the tour of the admin
+  order: 3
+---
+
+import Screen from '@kit/components/Screen.astro';
+
+{/*
+  The kit's template for "The editing screens at a glance" (kit/playbook/04-writing.md). Copy it
+  to src/content/docs/start/editing-screens.mdx and fill it in from this site:
+  - one section per page type the guide documents, with one subsection per tab, in the editor's
+    order (npm run coverage -- --details lists them under editing-screens);
+  - then the other screens the guide covers, each with where it sits in the sidebar.
+  One line and a link each: no steps, no field lists. The articles linked to explain the rest.
+  The shots: whole screens, each with its tab or sidebar entry marked (kit/playbook/05-screenshots.md):
+    const tab = (name) => `role=tab[name="${name}"]`;
+    { name: 'start/glance-home', page: '/', mark: tab('Content') },
+    { name: 'start/glance-home-promote', page: '/', tab: 'Promote', mark: tab('Promote') },
+    { name: 'start/glance-images', list: 'images', mark: '.sidebar >> role=link[name="Images" s]' },
+  Delete this comment when the article is written.
+*/}
+
+What you'll see when you click something in the admin, before the articles that explain each
+screen. Each picture is a whole screen, shown small, with what opens it ringed in orange.
+
+## The home page's editor
+
+**To open it:** click **Pages** in the sidebar, then the pencil beside **Home**.
+
+<Screen name="start/open-home-editor" alt="The sidebar's Pages menu, open: Pages and the pencil beside Home are ringed" />
+
+It opens on its first tab, **Content**. The tabs along the top:
+
+### Content
+
+<Screen name="start/glance-home" alt="The home page's editor on its Content tab, with every tab showing; Content is ringed" width={640} />
+
+{/* One line on what this tab holds on this site, then the article that explains it. */}
+The page's texts and pictures: [The home page](/pages/home/).
+
+### Promote
+
+<Screen name="start/glance-home-promote" alt="The home page's Promote tab, ringed: Slug, Title tag, Meta description and the search result preview" width={640} />
+
+The page's address, and how it shows in search engines and when shared:
+[Search engines and sharing](/site/search-and-sharing/).
+
+{/* The same for each page type the guide documents: "## A … page's editor", how to open it, a subsection per tab. */}
+
+## The other screens
+
+### The pages under Home
+
+**Sidebar › Pages**, then **Home**.
+
+<Screen name="start/glance-pages" alt="The list of pages under Home, with Pages ringed in the sidebar" width={640} />
+
+The pages under the home page, with their status: [The site's pages](/start/pages/).
+
+### The image library
+
+**Sidebar › Images.**
+
+<Screen name="start/glance-images" alt="The image library, with Images ringed in the sidebar" width={640} />
+
+Every picture the website uses: [The image library](/media/images/).
+
+### One image
+
+**Sidebar › Images**, then a picture.
+
+<Screen name="start/glance-image" alt="Editing an image: Title, File, Description and Tags, and the focal point" width={640} />
+
+Its title, file and description, and its focal point: [The image library](/media/images/).
+
+{/* Documents, only if the site uses them (coverage.json's documents item). */}
+
+### The Settings menu
+
+**Sidebar › Settings** opens a menu of the admin's site-wide screens.
+
+<Screen name="start/glance-settings-menu" alt="The Settings menu, open, with Settings ringed" width={640} />
+
+What each one is for: [Settings](/site/settings/). The ones you'll use:
+
+{/* One subsection per setting the guide documents, as for Search & social. */}
+
+### Search & social
+
+**Sidebar › Settings › Search & social.**
+
+<Screen name="start/glance-search-social" alt="Settings › Search & social, with Settings ringed in the sidebar" width={640} />
+
+The title template, and the description and picture for pages without their own:
+[Search engines and sharing](/site/search-and-sharing/).
+
+### Redirects
+
+**Sidebar › Settings › Redirects.**
+
+<Screen name="start/glance-redirects" alt="Settings › Redirects, with Settings ringed in the sidebar" width={640} />
+
+Old addresses that forward visitors to new ones: [Redirects](/site/redirects/).
+
+### Deployments
+
+**Sidebar › Deployments.**
+
+{/* The local copy has no rebuilds: reuse the guide's own Deployments shot, cropped to its buttons. */}
+<Screen name="site/deployments" alt="Deployments, with its Rebuild now and Full rebuild buttons" width={640} />
+
+The website's rebuilds after you publish, and how each went: [Deployments](/site/deployments/).
+
+### Users
+
+**Sidebar › Settings › Users.**
+
+<Screen name="start/glance-users" alt="Settings › Users: the list of accounts, with Settings ringed in the sidebar" width={640} />
+
+Everyone with an account in the admin: [Users and groups](/people/users-and-groups/).
