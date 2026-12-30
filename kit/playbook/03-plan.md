@@ -170,7 +170,9 @@ checklist's `editing-screens`), right after the tour of the admin: a picture of 
 readers will open, before the articles that explain them. Plan it with the page types the guide
 documents and their tabs (`npm run coverage -- --details` lists them), and the other screens the
 plan covers. It's a visual index: the other items are documented in the articles its entries
-link to, never in it ([04](04-writing.md#the-editing-screens-at-a-glance-start)).
+link to, never in it ([04](04-writing.md#the-editing-screens-at-a-glance-start)). Each page
+type's own article starts with a section "The editor" that shows the same first screenshot and
+links back to it ([04](04-writing.md#a-page-of-the-website-page-by-page)).
 
 Then map every `coverage.json` item to an article and an anchor. One article often covers
 several items. Most `page:…` items are covered by a "Page by page" article, `snippet:…` items

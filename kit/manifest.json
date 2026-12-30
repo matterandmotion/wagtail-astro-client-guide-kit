@@ -1,6 +1,6 @@
 {
   "name": "wagtail-astro-client-guide-kit",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "repository": "https://github.com/matterandmotion/wagtail-astro-client-guide-kit",
   "wagtailVerified": [
     "7.4.5"

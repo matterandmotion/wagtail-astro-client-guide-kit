@@ -4,6 +4,7 @@
  * types, snippets, settings, block types, and admin screens no checklist item covers). The
  * guide's coverage.json says, for each, where it's documented or why it doesn't apply.
  */
+import { linkedPage } from './built-site.mjs';
 import { fieldsOf, sharedPageFields } from './discover.mjs';
 
 /** -1, 0 or 1, comparing two versions like 7.4.5 (pre-release suffixes ignored). */
@@ -155,6 +156,63 @@ export function pageTypeTabs(model, coverage) {
 export const SITE_LISTS = {
   pageTypeTabs: (model, coverage) => pageTypeTabs(model, coverage).map((p) => `${p.label} (${p.id}): ${p.tabs.join(', ') || 'no tabs'}`),
 };
+
+/**
+ * Each documented page type's own article shows its editor in a section near the top ("The
+ * editor": how to open it, a screenshot of it on its first tab, its tabs, a link to its section
+ * in the editing screens at a glance), and the editing screens at a glance link back to the
+ * article. Read from the built guide, whatever the guide's language: the section is the first
+ * one of the article that links to the editing screens at a glance, and it needs a screenshot.
+ * Nothing is checked until the editing screens at a glance are documented in coverage.json.
+ * @param {Map<string, { sections: { id: string, links: string[], screens: object[] }[] }>} pages
+ *   the built guide, by address
+ */
+export function editorSectionProblems({ model, coverage, pages }) {
+  const errors = [];
+  const warnings = [];
+  const items = coverage?.items ?? {};
+  const index = items['editing-screens'];
+  const indexHref = [].concat(index?.where ?? [])[0];
+  if (index?.status !== 'documented' || !indexHref) return { errors, warnings };
+  const indexPath = linkedPage(indexHref);
+  const page = (path) => pages.get(`${path}/`) ?? pages.get(path || '/');
+  const linksTo = (section, from, targets) => section.links.some((href) => targets.includes(linkedPage(href, `${from}/`)));
+  const indexLinks = { links: (page(indexPath)?.sections ?? []).flatMap((s) => s.links) };
+
+  for (const [key, type] of Object.entries(model.pageTypes ?? {})) {
+    const id = `page:${key}`;
+    const entry = items[id];
+    if (entry?.status !== 'documented') continue;
+    const label = type.label;
+    const articles = [...new Set([].concat(entry.where ?? []).map((href) => linkedPage(href)))].filter((path) => path !== null && path !== indexPath);
+    if (!articles.length) {
+      errors.push(`${id}: documented only in ${indexPath}/, the editing screens at a glance, which is a picture index: document the ${label} in an article of its own, and show its editor there`);
+      continue;
+    }
+    let found = null;
+    for (const path of articles) {
+      const sections = page(path)?.sections ?? [];
+      const at = sections.findIndex((s) => linksTo(s, path, [indexPath]));
+      if (at >= 0) {
+        found = { path, section: sections[at], first: at === 0 };
+        break;
+      }
+    }
+    if (!found) {
+      errors.push(
+        `${id}: ${articles[0]}/ doesn't show the ${label}'s editor. Add a section "The editor" right after the introduction, before "What's where": how to open it, a screenshot of the editor on its first tab with that tab marked (the one in ${indexPath}/ will do), its tabs in one sentence, and a link to the ${label}'s editor in ${indexPath}/ (playbook 04, "A page of the website")`,
+      );
+    } else if (!found.section.screens.length) {
+      errors.push(`${id}: ${found.path}/#${found.section.id} links to ${indexPath}/ but shows no screenshot of the ${label}'s editor: add one, on its first tab, with that tab marked`);
+    } else if (!found.first) {
+      warnings.push(`${id}: ${found.path}/#${found.section.id} shows the ${label}'s editor after other sections: move it up, right after the introduction`);
+    }
+    if (page(indexPath) && !linksTo(indexLinks, indexPath, articles)) {
+      errors.push(`${id}: ${indexPath}/, the editing screens at a glance, doesn't link to ${articles[0]}/: give the ${label}'s editor a section there, with a marked screenshot of each tab, one line and a link to the article`);
+    }
+  }
+  return { errors, warnings };
+}
 
 export const STATUSES = ['documented', 'not-applicable', 'deferred', 'todo'];
 
