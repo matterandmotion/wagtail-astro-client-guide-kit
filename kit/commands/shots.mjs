@@ -10,7 +10,7 @@ import { readKitJson } from '../lib/backend.mjs';
 import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
 import { assertLocal } from '../lib/local.mjs';
 import { ensureSite, publicHosts, runDjangoScript } from '../lib/local-site.mjs';
-import { HIDE_DEV_TOOLBAR, hideFloating, loadWholePage, mark, markedRect, markPart, postPreview, preparePanel, settled, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
+import { HIDE_DEV_TOOLBAR, hideFloating, loadWholePage, mark, markedRect, markPart, postPreview, preparePanel, ringAround, settled, sidePanelsOf, tabsOf } from '../lib/shots-browser.mjs';
 
 export const summary = 'Take the screenshots listed in shots/*.mjs from the local copy.';
 export const usage = `Usage: npm run shots [-- <group>[:<prefix>] ...] [--list]
@@ -75,6 +75,10 @@ A shot list (shots/<group>.mjs) exports an array of shots:
     actions   steps before the shot: ['click', sel], ['hover', sel], ['press', key],
               ['scroll', sel], ['select', sel, value], ['select-label', sel, text],
               ['wait', ms], ['top'], ['to', sel, offset?] (scroll sel near the top)
+    mark      draw an orange ring around what readers should click, after the actions: a
+              selector as for actions, or a list of them, e.g. 'role=tab[name="Promote"]'.
+              The ring sits over the page (nothing moves); a mark that finds nothing visible
+              fails the shot. For "where to click" shots only, not every shot
     width, height  the window (default 1280 × 820)
     pad       space around a part (default 12, 0 for a side panel). An admin part taken with
               only a selector is captured as it is, without pad
@@ -101,7 +105,7 @@ const ROUTINE = /\/editing-sessions\//;
 
 const WHERE = ['path', 'page', 'pageType', 'add', 'snippet', 'setting', 'list'];
 const WHAT = ['fields', 'field', 'row', 'panel', 'selector'];
-const COMMON = ['name', 'kind', 'wait', 'actions', 'width', 'height', 'pad', 'maxh', 'grow', 'block'];
+const COMMON = ['name', 'kind', 'wait', 'actions', 'mark', 'width', 'height', 'pad', 'maxh', 'grow', 'block'];
 const KEYS = { admin: [...COMMON, ...WHERE, ...WHAT, 'tab', 'signedOut'], site: [...COMMON, 'path', 'preview', 'selector'] };
 // what EmDash shot lists said, and what to write instead
 const RENAMED = { entry: 'page, pageType or snippet', signedIn: 'preview (a page as editors preview it)', editMode: 'preview', locale: 'page (by the address of that language)' };
@@ -126,6 +130,10 @@ export function shotProblem(shot) {
     return `${kind} shots don't take ${unknown.join(', ')}${hints.length ? ` (${hints.join('; ')})` : ''}`;
   }
   if (shot.path !== undefined && (typeof shot.path !== 'string' || !shot.path.startsWith('/'))) return `path starts with /, e.g. "${kind === 'site' ? '/about/' : '/admin/images/'}"`;
+  if (shot.mark !== undefined) {
+    const marks = [].concat(shot.mark);
+    if (!marks.length || !marks.every((m) => typeof m === 'string' && m.trim())) return 'mark is a selector, or a list of selectors, e.g. \'role=tab[name="Promote"]\'';
+  }
   if (kind === 'site') {
     if (shot.path !== undefined && shot.preview !== undefined) return 'a site shot takes a path or a preview, not both';
     if (shot.preview !== undefined && !isRef(shot.preview)) return 'preview is a page\'s address on the website ("/about/") or its id';
@@ -190,6 +198,10 @@ export function actionError(index, count, action, err) {
     : first;
   return `action ${index + 1} of ${count}, ${JSON.stringify(action)}: ${why}`;
 }
+
+/** Why a shot's `mark` failed: nothing visible matched it. */
+export const markError = (selector) =>
+  `mark: nothing on the page matched ${JSON.stringify(selector)} within ${ACTION_TIMEOUT / 1000} s, or it stayed hidden. Check the selector on the page, or open what holds it with actions first (a menu, a tab, a collapsed section)`;
 
 const noMatch = (selector) => `selector: nothing on the page matched ${JSON.stringify(selector)} within ${ACTION_TIMEOUT / 1000} s. Check it on the page, or wait for it first (wait: '<selector>')`;
 
@@ -451,6 +463,17 @@ export async function run(args) {
 
   const shoot = (page, options = {}) => page.screenshot({ animations: 'disabled', ...options });
 
+  /** Rings what the shot marks, to show where to click; a mark that finds nothing fails the shot. */
+  async function drawMarks(page, marks) {
+    for (const selector of [].concat(marks ?? [])) {
+      const el = page.locator(selector).first();
+      await el.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT }).catch(() => {
+        throw new KitError(markError(selector));
+      });
+      await el.evaluate(ringAround);
+    }
+  }
+
   /** The marked part, with pad around it, growing the window until it fits. */
   async function clip(page, { pad, width, height, maxh, block = 'start', panel = false }) {
     await page.evaluate(hideFloating);
@@ -534,6 +557,7 @@ export async function run(args) {
     if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 60_000 });
     await act(page, shot.actions);
     await findSelector(page, shot.selector);
+    await drawMarks(page, shot.mark);
     if (!shot.selector) return shoot(page);
     const el = page.locator(shot.selector).first();
     await el.evaluate(mark);
@@ -591,6 +615,7 @@ export async function run(args) {
       if (shot.wait) await page.waitForSelector(shot.wait, { timeout: 60_000 });
       await act(page, shot.actions);
       await findSelector(page, shot.selector);
+      await drawMarks(page, shot.mark);
       const image = shot.selector ? await page.locator(shot.selector).first().screenshot({ animations: 'disabled' }) : await shoot(page);
       await page.close();
       return image;
@@ -606,6 +631,7 @@ export async function run(args) {
     if (side === 'preview') await previewShown(page);
     await findSelector(page, shot.selector);
     await page.evaluate(settled);
+    await drawMarks(page, shot.mark);
 
     let part = null;
     if (shot.fields) part = { fields: shot.fields };
