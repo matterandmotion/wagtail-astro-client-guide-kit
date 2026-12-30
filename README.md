@@ -11,12 +11,12 @@ It's made for developers who build sites with the starter, and their coding agen
 the tool or model: `AGENTS.md` is the entry point. Each guide documents the Wagtail and starter
 versions its site runs, and never asks the site to upgrade.
 
-**Status:** a first version (0.1.0). See [CHANGELOG.md](CHANGELOG.md) for what each version
+**Status:** an early version (0.2.0). See [CHANGELOG.md](CHANGELOG.md) for what each version
 does.
 
-- **Checked against Wagtail 7.4.5 and wagtail-astro-starter 0.2.2**, with the starter's demo
-  content. Other versions usually work; the guide always describes what the site's own admin
-  shows.
+- **Checked against Wagtail 7.4.5 and wagtail-astro-starter 0.2.2 and 0.3.0**, with the
+  starter's demo content. Other versions usually work; the guide always describes what the
+  site's own admin shows.
 - **Tested on Linux with Node 24.** macOS and Windows aren't tested yet.
 
 It's a port of [emdash-client-guide-kit](https://github.com/matterandmotion/emdash-client-guide-kit),
@@ -25,14 +25,14 @@ the same kit for EmDash sites: same commands, same rules, same way of publishing
 ## Using it
 
 Needs, on the machine that writes the guide:
-- Node 24 (the website's frontend runs on the kit's Node; the starter asks for 24.22 or newer),
-  git and tar
+- Node 24.24.0, as `.node-version` says (the website's frontend runs on the kit's Node, and the
+  starter asks for 24.22 or newer; this Node also brings npm 11.21), git and tar
 - [uv](https://docs.astral.sh/uv/) and [pnpm](https://pnpm.io), which the local copy of the
   website installs and runs with
 - the website's git repo on the same machine
 
-Use npm 11.21 or newer if the guide's CI runs on GitHub Actions: lockfiles from older npm can fail
-there.
+Use npm 11.21 or newer: older npm rewrites `package-lock.json` when it installs, and its
+lockfiles can fail `npm ci` on GitHub Actions.
 
 1. Create the guide from this template, as a private repo next to the website's:
 
@@ -79,7 +79,7 @@ guide and the kit changed is left alone, with the kit's change shown to bring ov
   - `npm run discover`: every page type, snippet, setting and StreamField block with the
     admin's own labels, tabs and help texts; the Wagtail and starter versions, languages,
     what's switched on, groups and their permissions, upload limits, staging or live
-  - `npm run kit -- admin-map`: every screen's headings, buttons, tabs and labels
+  - `npm run admin-map`: every screen's headings, buttons, tabs and labels
 - **What the guide must cover** (`npm run coverage`): the kit's checklist of the Wagtail admin
   and the starter's screens, filtered to what applies to the site and its versions, plus the
   site's own page types, snippets, settings, blocks and admin screens.
