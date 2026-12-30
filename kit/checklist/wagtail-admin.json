@@ -1,12 +1,12 @@
 {
   "$schema": "../schema/checklist.schema.json",
-  "about": "Every part of the Wagtail 7.4 admin, and of what wagtail-astro-starter adds to it, that a website guide may need to cover. `npm run coverage` adds the items that apply to a site to its coverage.json; `npm run check` makes sure each is documented or marked not applicable. `changes` say what differs between Wagtail versions: describe the site's own version, as its local copy shows it. What an item says about the starter (rebuilds, previews, upload limits, email) is true of starter 0.2.2; where an item names a setting, check the site's own value.",
+  "about": "Every part of the Wagtail 7.4 admin, and of what wagtail-astro-starter adds to it, that a website guide may need to cover. `npm run coverage` adds the items that apply to a site to its coverage.json; `npm run check` makes sure each is documented or marked not applicable. `changes` say what differs between Wagtail versions, and between starter versions: describe the site's own versions, as its local copy shows them. What an item says about the starter (rebuilds, previews, upload limits, email) is true of starter 0.3.0, and of 0.2.2 except where a change says otherwise; where an item names a setting, check the site's own value.",
   "verifiedAgainst": {
     "wagtail": ["7.4.5"],
-    "starter": ["0.2.2"],
+    "starter": ["0.2.2", "0.3.0"],
     "wagtailHeadlessSeo": ["0.1.0"]
   },
-  "verifiedBy": "The source of Wagtail 7.4.5, wagtail-headless-seo 0.1.0 and wagtail-headless-preview 0.9.0; the wagtail-astro-starter 0.2.2 backend, frontend and docs/guides/editors.md; the Wagtail 7.0 to 7.4 release notes and the Wagtail user guide (2026-12-29). Not yet checked screen by screen in a running admin.",
+  "verifiedBy": "The source of Wagtail 7.4.5, wagtail-headless-seo 0.1.0 and wagtail-headless-preview 0.9.0; the wagtail-astro-starter 0.2.2 backend, frontend and docs/guides/editors.md; the Wagtail 7.0 to 7.4 release notes and the Wagtail user guide (2026-12-29). Starter 0.3.0: its changes since 0.2.2 (backend, admin templates, docs and release notes), and the kit's commands run on its demo site, with the dashboard, Deployments, the Promote tab and a staged content failure looked at in screenshots (2026-12-30). Not yet checked screen by screen in a running admin.",
   "items": [
     {
       "id": "sign-in",
@@ -45,13 +45,14 @@
       "docs": "https://guide.wagtail.org/en/how-to-guides/find-your-way-around/",
       "cover": [
         "The sidebar as this site and each person's permissions have it: Pages, Images, Documents, Snippets, Forms, Deployments, Reports, Settings, Help; collapsing it (the [ key)",
-        "The dashboard: the counts of pages, images and documents, Your most recent edits, Your locked pages, Awaiting your review and Your pages and snippets in a workflow (when there are any), and the starter's Needs attention and Website deployment panels",
+        "The dashboard: the counts of pages, images and documents, Your most recent edits, Your locked pages, Awaiting your review and Your pages and snippets in a workflow (when there are any), and the starter's Needs attention (only when there is something to act on; see deployments) and Website deployment panels",
         "The Staging banner at the top of every screen while the site is in staging",
         "The breadcrumb at the top of each screen, and the page numbers under long lists",
         "Help: Editor Guide (Wagtail's own guide), What's new in Wagtail 7.4, and Shortcuts (or the ? key)",
         "That the website has no edit bar: to change a page, find it under Pages or with the search"
       ],
       "changes": [
+        { "starter": "0.3.0", "note": "The dashboard's Needs attention and Website deployment panels inset their text like Wagtail's own panels: screenshots of the dashboard from earlier starter versions look different. Needs attention can also say The website is not being updated (see deployments)." },
         { "version": "7.2.0", "note": "The ? key opens the keyboard shortcuts dialog and the / key jumps to the sidebar search." },
         { "version": "7.1.0", "note": "The [ key collapses and expands the sidebar; the breadcrumb remembers whether it was open." },
         { "version": "7.0.0", "note": "Lists show page numbers, to jump straight to any page of results." }
@@ -212,10 +213,14 @@
       "appliesIf": { "feature": "headless" },
       "docs": "https://github.com/matterandmotion/wagtail-astro-starter/blob/main/docs/guides/editors.md#publishing-when-does-the-website-change",
       "cover": [
-        "Publishing schedules a rebuild of the website: it waits about a minute after the last change, so changes made together go out together, and the rebuild takes a few minutes",
+        "Publishing schedules a rebuild of the website: it waits about a minute from the first change, so changes made within that minute go out together, and the rebuild takes a few minutes",
         "Only the pages that changed are rebuilt; changing something shared (an image, a snippet, the menu, the footer, a setting) updates every page that uses it, and a menu, footer or settings change rebuilds every page",
         "Saving a draft never changes the website",
-        "Following a rebuild in Deployments and in the dashboard's Website deployment panel"
+        "Following a rebuild in Deployments and in the dashboard's Website deployment panel",
+        "When the dashboard says The website is not being updated: no change reaches the website, not even to other pages, until the content it names is corrected (see deployments)"
+      ],
+      "changes": [
+        { "starter": "0.3.0", "note": "Content that can't be prepared for the website stops every update until it's corrected, and the dashboard and Deployments now say so: The website is not being updated, with the page (or the site-wide content, or the redirects) and the error. Before 0.3.0 the admin didn't say why the website stopped changing." }
       ]
     },
     {
@@ -574,10 +579,13 @@
       "appliesIf": { "feature": "seo" },
       "docs": "https://github.com/matterandmotion/wagtail-headless-seo#readme",
       "cover": [
-        "Promote › For search engines: Slug, Title tag and Meta description, with character counters and the Search result preview",
+        "Promote › For search engines: Slug, Title tag and Meta description, with character counters and the Search result preview. The Meta description takes at most the characters in profile limits.searchDescription (160 from starter 0.3.0): typing stops there, and a longer one from before must be shortened before the page can be saved again",
         "Promote › For social media: Social title, Social description and Social image (cropped to 1200 × 630 around its focal point), with the Social media preview",
         "Promote › Indexing: Show in search results (unticked also leaves the sitemap and llms.txt), Let search engines follow links, Canonical URL (only for a page that duplicates another)",
         "What the site uses when they're empty: the title template from Settings › Search & social, the page's intro or excerpt or the default description, the page's main image or the default share image"
+      ],
+      "changes": [
+        { "starter": "0.3.0", "note": "The Meta description stops at 160 characters (SEARCH_DESCRIPTION_MAX_LENGTH in the site's settings; profile limits.searchDescription): the field takes no more, and the admin refuses longer text. A page whose description is already longer keeps it until it's next edited, and then can't be saved until it's shortened." }
       ]
     },
     {
@@ -717,9 +725,14 @@
         "Deployments in the sidebar: Requested, Reason, Status, Finished and Build for recent rebuilds",
         "What each status means: Scheduled, Triggering, Queued, Building, Merged into a queued build, Waiting to retry, Included in a newer deployment, Succeeded, Failed, Could not trigger, Status unknown, Cancelled, Skipped",
         "Rebuild now (without waiting) and Full rebuild (every page, when something looks out of date), and who has them (Can trigger site rebuilds)",
-        "On the dashboard: Website deployment, and The website was not updated under Needs attention when the last rebuild failed",
+        "On the dashboard: Website deployment, and under Needs attention: The website was not updated, when the last rebuild failed; The website is not being updated, when some content can't be prepared for the website (it names the page, with a link to edit it, or the site-wide content or the redirects, and the error). Deployments shows the second at the top too",
+        "What to do about The website is not being updated: correct the content it names and publish it again, or ask the developers to fix the code. The website then catches up with every change made meanwhile; Rebuild now tries again at once",
         "Form notification addresses the website ignores, and Redirects the website ignores, further down the page",
-        "When to tell the developers: Failed, Could not trigger, Status unknown, or the warning that build results are not tracked"
+        "When to tell the developers: Failed, Could not trigger, Status unknown, the warning that build results are not tracked, or The website is not being updated when correcting the content doesn't help"
+      ],
+      "changes": [
+        { "starter": "0.3.0", "note": "The website is not being updated, under Needs attention on the dashboard and at the top of Deployments: content that can't be prepared for the website, with the page and the error. Until it's corrected, no change reaches the website. Before 0.3.0 the admin didn't say why." },
+        { "starter": "0.3.0", "note": "The dashboard's Website deployment and Needs attention panels inset their text like Wagtail's own panels." }
       ]
     },
     {
@@ -825,7 +838,7 @@
       "title": "When something doesn't look right",
       "area": "Help",
       "cover": [
-        "A change that doesn't show: wait for the rebuild, check Deployments, then Full rebuild",
+        "A change that doesn't show: wait for the rebuild, check Deployments and the dashboard's Needs attention (The website is not being updated: correct the content it names), then Full rebuild",
         "View live right after publishing shows the old page, or Page not found for a new one, until the rebuild is done",
         "An image is refused: too large (resize it) or a format the site doesn't take",
         "A menu item or link vanished: its page was unpublished, made private or deleted",
@@ -833,6 +846,9 @@
         "A preview shows an error page instead of the page",
         "Page not found after changing an address: the redirect, and the rebuild",
         "Who to ask, and what to tell them: the page's address, what you expected, what happened, a screenshot"
+      ],
+      "changes": [
+        { "starter": "0.3.0", "note": "When content can't be prepared for the website, Needs attention says The website is not being updated and names it; before 0.3.0 nothing in the admin said why changes stopped reaching the website." }
       ]
     }
   ]
