@@ -6,9 +6,10 @@
  */
 import { createHash } from 'node:crypto';
 import { closeSync, copyFileSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
-import { extname, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { KitError } from './config.mjs';
-import { DJANGO_BOOTSTRAP } from './backend.mjs';
+import { DJANGO_BOOTSTRAP, errorTail, readKitJson, runPython } from './backend.mjs';
 
 /** The environment variable that carries the database settings to the export (as JSON). */
 export const DATABASE_ENV = 'KIT_SAMPLE_DATABASE';
@@ -116,9 +117,20 @@ export function databaseCandidates(repo) {
   return found.sort((a, b) => b.mtime - a.mtime);
 }
 
-/** Copies a SQLite database with its write-ahead log and journal, if it has them. */
-export function copySqlite(file, target) {
-  for (const suffix of ['', '-wal', '-shm', '-journal']) if (existsSync(file + suffix)) copyFileSync(file + suffix, target + suffix);
+export const SQLITE_BACKUP_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'sqlite-backup.py');
+
+/**
+ * Copies a SQLite database to `target` (a new file) with SQLite's backup API
+ * (kit/lib/sqlite-backup.py), run by the local copy's Python: one read through a read-only
+ * connection, so the copy is consistent even while the website's server writes to the database,
+ * and the database itself is never written. A plain file copy could catch a write halfway.
+ * @returns {Promise<{ bytes: number, ms: number }>}
+ */
+export async function backupSqlite({ backendDir, env, file, target }) {
+  // -I: only the standard library, nothing from the backend's folder or the environment
+  const { stdout, stderr, code } = await runPython({ backendDir, env, args: ['-I', SQLITE_BACKUP_SCRIPT, file, target], timeoutMs: 600_000 });
+  if (code !== 0) throw new KitError(`Copying ${file} with SQLite's backup API failed:\n${errorTail(`${stdout}\n${stderr}`)}`);
+  return readKitJson(stdout, 'sqlite-backup.py');
 }
 
 /**

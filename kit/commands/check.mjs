@@ -10,6 +10,7 @@ import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
 import { articleProblems } from '../lib/articles.mjs';
 import { privacyProblems, readBuiltSite, resolveLink } from '../lib/built-site.mjs';
 import { checkCoverage, fieldsNotShown, requiredItems, unverifiedVersions } from '../lib/coverage.mjs';
+import { fieldsOf } from '../lib/discover.mjs';
 import { FILE as COVERAGE, loadChecklist, loadDiscovery } from './coverage.mjs';
 
 export const summary = 'Build the guide and check coverage, fields, screenshots, links and privacy.';
@@ -40,6 +41,21 @@ function astroBin() {
   if (!existsSync(pkg)) throw new KitError("The guide's packages aren't installed. Run: npm install");
   const { bin } = JSON.parse(readFileSync(pkg, 'utf8'));
   return join(dirname(pkg), typeof bin === 'string' ? bin : bin.astro);
+}
+
+/**
+ * How to table the missing fields that sit in a page tab Wagtail doesn't show (the go-live and
+ * expiry dates, in the Status panel's dialog), which a <Fields tab="…"> for the visible tabs
+ * never includes. Empty when none is missing.
+ */
+export function hiddenTabHint(model, missing) {
+  const hidden = new Map();
+  for (const p of Object.values(model?.pageTypes ?? {})) for (const f of fieldsOf(p)) if (f.hiddenTab && !hidden.has(f.name)) hidden.set(f.name, f);
+  const names = [...new Set(missing.map((key) => key.split('.').at(-1)))].filter((name) => hidden.has(name));
+  if (!names.length) return '';
+  const { hiddenTab, group } = hidden.get(names[0]);
+  const where = group ? `the "${group}" dialog` : 'a dialog';
+  return `. ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} in ${where}, not a tab: <Fields pageType="*" tab="${hiddenTab}" /> tables ${names.length === 1 ? 'it' : 'them'} for every page type`;
 }
 
 export async function run(args) {
@@ -95,7 +111,7 @@ export async function run(args) {
     const missing = fieldsNotShown({ model, coverage, shown });
     if (missing.length) {
       errors.push(
-        `fields: ${missing.length} fields of documented parts are in no <Fields> table and not excused under "fields" in coverage.json: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}`,
+        `fields: ${missing.length} fields of documented parts are in no <Fields> table and not excused under "fields" in coverage.json: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}${hiddenTabHint(model, missing)}`,
       );
     }
   }

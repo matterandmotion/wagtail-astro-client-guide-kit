@@ -102,9 +102,12 @@ Screenshots need content, and the client should recognise their own site in them
    ```
 
    - The website's own code reads the database: the local copy's backend, at `site.ref`.
-   - A SQLite file is copied first, and only the copy is read (and migrated, when it's behind
-     the website's code). A PostgreSQL database is read in a read-only transaction; when it's
-     behind the website's code, the export stops and says what to do.
+   - A SQLite file is copied first, with SQLite's backup API: one short read through a
+     read-only connection, so the copy is whole even while the developer's own backend is
+     running and writing to it. Only the copy is read (and migrated, when it's behind the
+     website's code), and it's deleted afterwards. A PostgreSQL database is read in a
+     read-only transaction; when it's behind the website's code, the export stops and says
+     what to do.
    - It keeps content only: pages, snippets, settings, images, the documents and tags that kept
      content uses, collections, locales, sites and redirects. Only published pages and
      snippets, unless you add `--keep-drafts`.
@@ -188,6 +191,9 @@ fresh database at the next `npm run site`. It's the place for:
 - **a form submission**, for screenshots of Forms (submissions never come with the sample)
 - **an owner** for the sample's pages, which have none
 - **the site's status** in Settings › Site status
+- **the live site's groups**, when they differ from the ones the local copy makes, as the
+  developer describes them (the sample never carries groups;
+  [03](03-plan.md#what-each-group-sees))
 - **a made-up editor** in one of the site's groups, for screenshots of Users and Groups
 
 Start from `kit/templates/local-data.py`. People in it are always made up. Write to the database

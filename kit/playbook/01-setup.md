@@ -47,32 +47,49 @@ unless the developer decides otherwise ([08 Publishing](08-publishing.md)).
    - Anything about the site the code doesn't show? (what's live, what's coming, what's off;
      whether the site is still in staging)
    - Which parts of the admin should the client not touch?
-4. **`package.json`**: set `name` to the guide's name.
+4. **`package.json`**: set `name` to the guide's name. `package-lock.json` repeats it twice;
+   `npm install` (below) changes both, and nothing else, when npm is new enough.
 5. **Logo**: if the developer gives one, put it in `src/assets/` and set `logo` in
    `astro.config.mjs` (Starlight's `logo` option; light and dark versions if there are two).
 
 ## Install and check
 
+**Use the Node in `.node-version`** (24.24.0 in this version of the kit) for everything, the
+kit's commands included. The local copy runs the website's frontend on the kit's own Node, and
+starter frontends need Node 24.22.0 or newer (`engines` in `frontend/package.json`). That Node
+also comes with npm 11.21.3: older npm rewrites `package-lock.json` when it installs, dropping
+fields newer npm keeps. Not every version manager reads `.node-version`: mise doesn't unless
+told to, and keeps its global Node. Check with `node --version`; when it prints another
+version, run each command with the right one, for example
+`mise exec node@24.24.0 -- npm install`.
+
 ```bash
+node --version                      # the version in .node-version
 npm install
-npx playwright install chromium   # the browser for screenshots, once per machine
+git diff --stat package-lock.json   # only the name you set: 2 lines
+npx playwright install chromium     # the browser for screenshots, once per machine
 npm run kit -- doctor
 ```
 
-`doctor` checks Node, npm, git, tar, uv and pnpm, the guide's packages and the screenshots'
-browser, reads `guide.config.json`, and looks at the website repo:
+If `package-lock.json` changed by more than the name, npm was older than 11.21.0: undo it
+(`git checkout package-lock.json`), switch to the Node in `.node-version`, and run
+`npm install` again.
+
+`doctor` checks Node (against `.node-version` and the website's frontend), npm, git, tar, uv
+and pnpm, the guide's packages and the screenshots' browser, reads `guide.config.json`, and
+looks at the website repo:
 - that it has the starter's `backend/` and `frontend/`
 - the commit to document
 - the Wagtail, Django, Python and starter versions it uses
 - that both ports are free
 
-Fix whatever it reports before going on. The local copy runs the website's backend with
+Fix whatever it reports before going on; when Node is the wrong one, it says how to switch with
+mise, fnm or nvm. The local copy runs the website's backend with
 [uv](https://docs.astral.sh/uv/) (which installs the Python it asks for) and its frontend with
-[pnpm](https://pnpm.io), on the kit's own Node: a starter frontend needs a recent Node 24, and
-`doctor` says when this one is too old. If Playwright's browser can't be installed, set
-`KIT_CHROME` to a Chrome or Chromium executable.
+[pnpm](https://pnpm.io). If Playwright's browser can't be installed, set `KIT_CHROME` to a
+Chrome or Chromium executable.
 
 ## Commit
 
-Commit the setup (`guide.config.json`, `README.md`, `NOTES.md`). `.local-site/` is never
-committed; `.gitignore` already says so.
+Commit the setup (`guide.config.json`, `README.md`, `NOTES.md`, `package.json`,
+`package-lock.json`). `.local-site/` is never committed; `.gitignore` already says so.

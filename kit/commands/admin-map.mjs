@@ -12,7 +12,7 @@ import { assertLocal } from '../lib/local.mjs';
 import { ensureSite, PATHS, runDjangoScript } from '../lib/local-site.mjs';
 
 export const summary = "Record every admin screen's headings, buttons, tabs and labels (read-only).";
-export const usage = `Usage: npm run kit -- admin-map [--only <text>]
+export const usage = `Usage: npm run admin-map [-- --only <text>]
 
 Starts the local copy if it isn't running, signs in to its admin as the local administrator
 (.local-site/login.json) and visits, read-only, every screen: the dashboard, every entry of

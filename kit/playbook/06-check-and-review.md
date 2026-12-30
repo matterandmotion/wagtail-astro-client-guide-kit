@@ -18,7 +18,7 @@ type, snippet, setting, block, tab or field the website doesn't have.
 | --- | --- |
 | `coverage: … still to do` | Write the article, or mark the item `not-applicable` with a reason a reviewer can check |
 | `coverage: … no heading or anchor` | The `where` in `coverage.json` points at an anchor that doesn't exist; match the heading |
-| `fields: … in no <Fields> table` | Add the fields to a table, or list them under `"fields"` in `coverage.json` with the reason, by item and field: `"page:pages.ArticlePage.excerpt": "…"`, or `"page:*.canonical_url"` for a field every page type shares |
+| `fields: … in no <Fields> table` | Add the fields to a table, or list them under `"fields"` in `coverage.json` with the reason, by item and field: `"page:pages.ArticlePage.excerpt": "…"`, or `"page:*.canonical_url"` for a field every page type shares. The go-live and expiry dates (`go_live_at`, `expire_at`) are in no tab the admin shows: `<Fields pageType="*" tab="Settings" />` tables them |
 | `screenshots: still to take` | Add the shot to `shots/` and run `npm run shots` |
 | `links: …` | Fix the link or the heading it points at |
 | `privacy: email address …` | Remove it, or, if it's the client's public address and meant to be there, add it to `privacy.allow` in `guide.config.json` |

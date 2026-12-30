@@ -43,7 +43,8 @@
  *          form has no tabs (most snippets and settings). hidden: true when Wagtail shows no
  *          such tab because nothing in it is shown in place: the page editor's Settings tab,
  *          whose go-live and expiry dates are in the status panel's "Set publishing schedule"
- *          dialog. Its fields count as in no tab.
+ *          dialog. Its fields count as in no tab, but <Fields tab="Settings"> still finds them
+ *          (as does group="Set publishing schedule").
  *   Panel: something in a tab that isn't a field: { type, heading?, group?, text? }, e.g.
  *          SearchPreviewPanel, FormSubmissionsPanel, CommentPanel, HelpPanel (text: its words).
  *
@@ -56,7 +57,8 @@
  *                  group of fields), embed, table and static (nothing to fill in)
  *     required     the admin won't save (or publish) without it
  *     helpText     the help the admin shows with the field
- *     maxLength    at most this many characters
+ *     maxLength    at most this many characters: the field's own limit, or one its form adds
+ *                  (a validator, or the maxlength the browser gets), whichever is lower
  *     options      choices: [{ value, label }]
  *     multiple     more than one choice can be picked
  *     target       what a chooser picks: "wagtailimages.Image", "pages.Person", a page type
@@ -95,6 +97,10 @@
  *   uploads                    imageMaxBytes, imageMaxPixels, imageMaxSide (the starter's
  *                              IMAGE_UPLOAD_MAX_SIDE), imageResizeTool (IMAGE_RESIZE_TOOL_URL),
  *                              documentMaxBytes, imageFormats, documentFormats (null: any)
+ *   limits                     limits the site sets in its settings: searchDescription (the
+ *                              starter's SEARCH_DESCRIPTION_MAX_LENGTH, from 0.3.0: the most
+ *                              characters a page's search description takes), null when unset.
+ *                              The field's maxLength in model.json says the same
  *   richTextFeatures           every formatting option some rich text field offers
  *   signIn                     { passwordReset }: whether "Forgot password?" works
  *   adminMenu                  the main menu as an administrator sees it: [{ label, name, url,
@@ -120,12 +126,13 @@ export const PARTS = {
 
 /**
  * Every top-level field of a model.json entry, with the heading of its tab: null without tabs,
- * and for the fields of a tab Wagtail doesn't show.
+ * and for the fields of a tab Wagtail doesn't show, which carry that tab's heading as
+ * `hiddenTab` instead.
  */
 export function fieldsOf(entry) {
   if (!entry) return [];
   if (!entry.tabs) return (entry.fields ?? []).map((f) => ({ ...f, tab: null }));
-  return entry.tabs.flatMap((t) => t.fields.map((f) => ({ ...f, tab: t.hidden ? null : (t.heading ?? null) })));
+  return entry.tabs.flatMap((t) => t.fields.map((f) => (t.hidden ? { ...f, tab: null, hiddenTab: t.heading ?? null } : { ...f, tab: t.heading ?? null })));
 }
 
 const signature = (f) => JSON.stringify([f.label, f.kind, f.tab ?? null]);
@@ -191,7 +198,8 @@ export function fieldTable(model, props = {}) {
     if (!match) throw new Error(`${item} has no ${what} "${value}" (${options.length ? `it has: ${options.join(', ')}` : `it has no ${what}s`})`);
     return fields.filter((f) => has(f) === match);
   };
-  if (tab) fields = pick('tab', tab, fields.map((f) => f.tab), (f) => f.tab);
+  // a tab Wagtail doesn't show (the publishing schedule's) is found by its heading too
+  if (tab) fields = pick('tab', tab, fields.map((f) => f.tab ?? f.hiddenTab), (f) => f.tab ?? f.hiddenTab);
   if (group) fields = pick('group', group, fields.map((f) => f.group), (f) => f.group);
   if (rows) {
     const parent = fields.find((f) => f.name === rows);
@@ -322,6 +330,7 @@ export function buildProfile(raw, model, { commit = null } = {}) {
     groups: raw.groups ?? [],
     workflows: raw.workflows ?? [],
     uploads: config.uploads ?? {},
+    limits: { searchDescription: config.searchDescriptionMaxLength ?? null },
     richTextFeatures: features,
     signIn: { passwordReset: config.passwordReset !== false },
     adminMenu: raw.adminMenu ?? [],
@@ -420,8 +429,11 @@ export function compareDiscoveries(old, next) {
   if (JSON.stringify(op.languages) !== JSON.stringify(np.languages)) lines.push(`~ languages ${JSON.stringify(op.languages?.all ?? null)} → ${JSON.stringify(np.languages?.all ?? null)}`);
   if (op.staging !== np.staging) lines.push(`~ site status ${op.staging ? 'staging' : 'live'} → ${np.staging ? 'staging' : 'live'}`);
   compareNamed('group', (op.groups ?? []).map((g) => g.name), (np.groups ?? []).map((g) => g.name), lines);
-  for (const [key, value] of Object.entries(np.uploads ?? {})) {
-    if (JSON.stringify(op.uploads?.[key] ?? null) !== JSON.stringify(value ?? null)) lines.push(`~ uploads ${key}: ${JSON.stringify(op.uploads?.[key] ?? null)} → ${JSON.stringify(value ?? null)}`);
+  for (const group of ['uploads', 'limits']) {
+    for (const [key, value] of Object.entries(np[group] ?? {})) {
+      const old = op[group]?.[key] ?? null;
+      if (JSON.stringify(old) !== JSON.stringify(value ?? null)) lines.push(`~ ${group} ${key}: ${JSON.stringify(old)} → ${JSON.stringify(value ?? null)}`);
+    }
   }
   return lines;
 }

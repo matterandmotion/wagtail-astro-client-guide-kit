@@ -30,7 +30,9 @@ See [kit/README.md](kit/README.md) for what's in `kit/`.
   the script prints its JSON result between the kit's markers (or calls `kit_json`).
 - **The website repo is read through git only** (`git show`, `git archive`). Its working tree,
   databases and uploads are never written. The developer's local database is read only from a
-  copy (SQLite), or in a read-only transaction (PostgreSQL).
+  copy (SQLite: made with SQLite's backup API through a read-only connection, never a file copy,
+  so it's consistent while their backend writes to it), or in a read-only transaction
+  (PostgreSQL).
 - **Only localhost.** Anything that talks to a running site goes through `assertLocal`.
   Screenshot and crawl contexts block every request that isn't a plain read (except signing in,
   and Wagtail's preview check in preview shots), and every request that leaves this machine, the
@@ -71,9 +73,9 @@ the repo for each test site:
 4. Run the commands.
 
 The kit was built against wagtail-astro-starter 0.2.2 itself (Wagtail 7.4.5), with its demo
-content (`manage.py seed_demo`). Try a change there first, then on a site with its own page
-types and content. Never commit anything from a client site: not screenshots, not samples, not
-discovered data.
+content (`manage.py seed_demo`), and checked against 0.3.0 the same way. Try a change on the
+latest starter release first, then on a site with its own page types and content. Never commit
+anything from a client site: not screenshots, not samples, not discovered data.
 
 Changes to `access` or `deploy` must be tried on a Cloudflare account kept for testing, never
 on one that hosts real guides or sites. Use a test copy of the template, with its own Worker
@@ -101,7 +103,7 @@ wagtail-headless-seo release that changes the admin:
 2. **Run the new version:**
    - bring up a local copy of a site on it (`npm run site` in a test guide whose site was
      upgraded in a scratch copy)
-   - run `npm run kit -- admin-map`
+   - run `npm run admin-map`
    - compare `.local-site/admin-map.json` with the previous version's
 3. **Update `kit/checklist/wagtail-admin.json`:**
    - add a `changes` entry (newest first) to every item the release affects, in the admin's

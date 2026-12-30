@@ -7,7 +7,7 @@ articles that covers everything `coverage.json` asks for.
 
 ```bash
 npm run discover                # → src/data/site/model.json and profile.json
-npm run kit -- admin-map        # → .local-site/admin-map.json: every admin screen's labels
+npm run admin-map               # → .local-site/admin-map.json: every admin screen's labels
 ```
 
 - **`model.json`**: everything an editor fills in, as the admin labels it. `<Fields>` tables
@@ -19,15 +19,17 @@ npm run kit -- admin-map        # → .local-site/admin-map.json: every admin sc
     (Navigation, Footer…); a setting is per site or for the whole admin (`scope`)
   - `blockTypes`: every StreamField block an editor can add, with its fields and where it's
     offered (`usedIn`)
-  - each field: its name, label, kind, whether it's required, help text, length limit,
-    choices, the rows of an inline list, what a chooser picks, the blocks offered, the rich
-    text formatting offered, the panel it sits in (`group`)
+  - each field: its name, label, kind, whether it's required, help text, length limit (the
+    field's own, or one its form adds: from starter 0.3.0, the search description's 160
+    characters), choices, the rows of an inline list, what a chooser picks, the blocks
+    offered, the rich text formatting offered, the panel it sits in (`group`)
 
   Fields every page type shares (on starter sites, the Promote tab's: the slug, and the search
   engine and sharing fields) are best documented once, with
   `<Fields pageType="*" tab="Promote" />`. A tab marked `hidden` is one Wagtail doesn't show:
   the page editor's Settings tab, whose go-live and expiry dates are in the Status panel's
-  publishing schedule dialog. `<Fields>` words the kinds in plain English
+  publishing schedule dialog. `<Fields pageType="*" tab="Settings" />` tables those two for
+  every page type, under the dialog's name. `<Fields>` words the kinds in plain English
   (`kit/lib/field-kinds.mjs`): `text` is "Short text", `textarea` is "Text", `richText` is
   "Rich text", `rows` is "List of rows".
 - **`profile.json`**:
@@ -37,8 +39,12 @@ npm run kit -- admin-map        # → .local-site/admin-map.json: every admin sc
   - what this admin has switched on (`features`): forms, redirects, promoted search results,
     workflows, comments, scheduled publishing, locking, collections, documents, the starter's
     builds and previews (`headless`), the search engine fields (`seo`)
-  - groups and what each may do, and the active workflows
+  - the local copy's groups and what each may do, and its active workflows (not the live
+    site's: [below](#what-each-group-sees))
   - upload limits: image size and formats, the resizing tool the admin links to, documents
+  - `limits`: limits the site sets in its settings, such as the most characters a search
+    description takes (`searchDescription`, the starter's `SEARCH_DESCRIPTION_MAX_LENGTH`
+    from 0.3.0; null before)
   - whether "Forgot password?" works (`signIn`; on starter sites it doesn't: the admin sends no
     email)
   - the admin menu as an administrator sees it, the screens the starter and the site add
@@ -84,14 +90,25 @@ The local copy signs you in as Alex Morgan, an administrator, so `admin-map` and
 screenshot show everything. Most readers are in a group instead, and Wagtail shows them only
 what their group may use: the sidebar, the actions on a page, the settings. Before writing what
 someone can do or where they find something, check it:
-- **`profile.json` → `groups`**: each group's permissions, its page permissions on parts of the
-  page tree (add, change, publish, bulk delete, lock, unlock; "Root" is the whole tree), and its
-  permissions on images and documents in each collection. Wagtail starts every site with
-  **Editors** (no Publish) and **Moderators** (with Publish); starter sites let both see
-  Deployments, start rebuilds and review form submissions. A snippet or setting that no group
-  has a permission for is for administrators only.
+- **Which groups the live site has, and who is in each: ask the developer.** The local copy
+  starts from a fresh database, and `sample:export` never carries users, groups or workflows.
+  So `profile.json` → `groups` and `workflows` hold only what the local copy made: the groups
+  Wagtail and the site's own migrations create, and whatever `sample/local-data.py` adds. On
+  most sites those are Wagtail's **Editors** (no Publish) and **Moderators** (with Publish);
+  starter sites let both see Deployments, start rebuilds and review form submissions. Ask
+  whether the live site uses these as they are, has changed them, or has groups of its own,
+  and whether its workflow is on. Record the answer in `NOTES.md`.
+- **`profile.json` → `groups`**, for the permissions of the groups the local copy has: each
+  group's permissions, its page permissions on parts of the page tree (add, change, publish,
+  bulk delete, lock, unlock; "Root" is the whole tree), and its permissions on images and
+  documents in each collection. A snippet or setting that no group has a permission for is for
+  administrators only. When the live site's groups differ, recreate them in
+  `sample/local-data.py` as the developer describes them (the template shows how), so
+  `profile.json`, `admin-map` and the screenshots of a group's view match.
 - **`profile.json` → `workflows`**: pages under a workflow are submitted for approval (for
-  example to Moderators) before they're published.
+  example to Moderators) before they're published. Wagtail's migrations make the
+  **Moderators approval** workflow on every site, so it's there even when the live site has
+  turned workflows off: ask.
 - **What the admin shows each group:** the installed Wagtail decides who sees each menu entry
   and action. Its sources are in the local copy,
   `.local-site/site/backend/.venv/lib/python3.*/site-packages/wagtail/`: the menu items in the
@@ -171,17 +188,26 @@ Welcome page ([04](04-writing.md#welcome-indexmdx)).
 
 ## Ask the developer, all at once
 
-Before writing most of the guide, stop and send the developer one message with:
+Once the plan is ready, and before you write any article, send the developer one message
+with:
 - the article plan, and the items you'd mark not applicable, with reasons
 - every question the code and the admin didn't answer, numbered: which local database holds
   the content, the live admin's address (if `site.admin` is empty), the contact for changes in
-  the code, who uses the admin and in which group, the client's words for things, whether the
-  site is live or still in staging and who goes live, who receives the forms' emails, who looks
-  after backups, and anything else you found
+  the code, who uses the admin and in which group, which groups the live site has and what each
+  may do, whether its workflow is on, the client's words for things, whether the site is live or
+  still in staging and who goes live, who receives the forms' emails, who looks after backups,
+  and anything else you found
 
-The developer may answer later, so write what doesn't depend on the answers first (Getting
-started, a first page-by-page article as a sample of the style), commit, and end your turn
-with the questions. Record the answers in `NOTES.md`.
+In this order:
+1. Commit what you have (`NOTES.md` with the plan, `src/data/site/`, `coverage.json`).
+2. Send the message, and end your turn with it. Don't write articles while the answers are
+   pending: who uses the admin, the groups and the workflow change most of them, Getting
+   started included.
+3. When the answers come, record them in `NOTES.md`, then start writing
+   ([04](04-writing.md)).
+
+If the developer asks you to go on before answering everything, write first the articles the
+open questions don't touch, and note in `NOTES.md` which articles assume an answer.
 
 ## The admin's own language
 

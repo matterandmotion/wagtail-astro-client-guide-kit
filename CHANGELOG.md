@@ -4,6 +4,75 @@ What each version of the kit does, for developers deciding whether to bring a gu
 folder up to date (`npm run kit -- update`). A guide never has to update: it keeps working with
 the kit it was made with.
 
+## 0.2.0
+
+Fixes from the first real guide written with the kit, and wagtail-astro-starter 0.3.0. Checked
+against Wagtail 7.4.5, wagtail-astro-starter 0.2.2 and 0.3.0, and wagtail-headless-seo 0.1.0, on
+the starter's demo site.
+
+**Setup:**
+- `.node-version` names Node 24.24.0 instead of `24`. Starter frontends need Node 24.22.0 or
+  newer, and the local copy runs them on the kit's own Node; a bare `24` let a version manager
+  pick an older Node 24. Node 24.24.0 also comes with npm 11.21.3, which installs without
+  rewriting `package-lock.json`.
+- `doctor` checks Node against `.node-version` as well as against the website's frontend, says
+  how to switch with mise (which doesn't read `.node-version` unless told to), fnm or nvm, and
+  notes a `.node-version` looser than the website needs. Its npm note says what an older npm
+  does to `package-lock.json`, and how to undo it. It also names the starter versions the kit
+  was checked against.
+- Playbook 01: run everything with the Node in `.node-version`, and check after `npm install`
+  that `package-lock.json` changed only by the guide's name (twice).
+- `npm run admin-map`, a short form of `npm run kit -- admin-map`.
+
+**Discovery:**
+- A field's length limit includes one its form adds: a `MaxLengthValidator`, or the
+  `maxlength` the browser gets. Starter 0.3.0's search description shows as `maxLength: 160` on
+  every page type, so `<Fields>` tables say "Up to 160 characters." by themselves.
+- `profile.json` → `limits.searchDescription`: the site's `SEARCH_DESCRIPTION_MAX_LENGTH`, or
+  null on sites without it. `discover` lists a change to it.
+
+**Sample content:** `sample:export` copies a SQLite database with SQLite's backup API
+(`kit/lib/sqlite-backup.py`, run with the local copy's Python): one read through a read-only
+connection, so the copy is consistent even while the developer's backend writes to the
+database. It used to copy the file, which could catch a write halfway. The copy is still the
+only thing read, and is deleted afterwards.
+
+**Field tables and check:** `<Fields pageType="*" tab="Settings" />` tables the go-live and
+expiry dates (`go_live_at`, `expire_at`), which Wagtail shows in the Status panel's "Set
+publishing schedule" dialog rather than in a tab (`model.json` marks that tab `hidden`).
+`check` asks for them as before, and now says how to table them when they're missing.
+
+**The playbook:**
+- 03: the groups and workflows in `profile.json` are the local copy's (what Wagtail and the
+  site's migrations make, and what `sample/local-data.py` adds), never the live site's:
+  `sample:export` doesn't carry them. Ask the developer. `kit/templates/local-data.py` shows
+  how to recreate a group they describe.
+- 03, "Ask the developer": ask once the plan is ready and before writing any article, then
+  wait for the answers. It no longer also says to write Getting started first.
+- 02, 04 and 06: the backup copy, the limits, and the table for the publishing schedule.
+
+**wagtail-astro-starter 0.3.0** in the checklist, as `changes` with `starter: "0.3.0"`:
+- "The website is not being updated", under Needs attention on the dashboard and at the top of
+  Deployments, for content that can't be prepared for the website (deployments,
+  website-updates, troubleshooting, admin-tour)
+- the Meta description's 160 characters (seo-fields)
+- the dashboard panels' new inset (admin-tour, deployments)
+- corrected for every starter version: a rebuild waits about a minute from the first change,
+  not the last (website-updates)
+
+**Updating a guide:**
+- `kit update` sets `.node-version` to 24.24.0 if the guide never changed it, and adds the
+  `admin-map` script to `package.json`. Run the kit's commands with that Node; `npm run kit --
+  doctor` says how.
+- Run `npm run discover`. On a starter 0.3.0 site it reports the search description's limit
+  on every page type; `<Fields>` then says it, so remove a `notes` entry that only repeats it.
+- If `coverage.json` excuses `page:*.go_live_at` and `page:*.expire_at` under `fields` because
+  they couldn't be tabled, table them with `<Fields pageType="*" tab="Settings" />` instead.
+- Run `npm run coverage -- --details --all` and read the starter 0.3.0 changes. On a starter
+  0.3.0 site, articles on Deployments, the dashboard, troubleshooting and search descriptions
+  may need them, and dashboard screenshots need retaking.
+- Re-read playbook 01, 02, 03 (groups, and when to ask) and 06.
+
 ## 0.1.0
 
 The first version: a kit for writing a private guide to a website built with

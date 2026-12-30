@@ -62,6 +62,21 @@ if form_page:
 # status.status = "staging"
 # status.save()
 
+# A group as the live site has it, when it isn't one the local copy already has (Wagtail
+# makes Editors and Moderators): the sample never carries groups, so recreate the ones the
+# developer describes. This one may use the admin, and add, change and publish pages
+# under the home page. Users stay out: only made-up ones, as below.
+# from django.contrib.auth.models import Group, Permission
+# from wagtail.models import GroupPagePermission
+# group, _ = Group.objects.get_or_create(name="Marketing")
+# group.permissions.add(
+#     Permission.objects.get(content_type__app_label="wagtailadmin", codename="access_admin")
+# )
+# home = Page.objects.filter(depth=2).order_by("path").first()
+# for codename in ("add_page", "change_page", "publish_page"):
+#     perm = Permission.objects.get(content_type__app_label="wagtailcore", codename=codename)
+#     GroupPagePermission.objects.get_or_create(group=group, page=home, permission=perm)
+
 # A made-up editor, for screenshots of Users and Groups (never a real person's name).
 # from django.contrib.auth.models import Group
 # editor, _ = User.objects.get_or_create(

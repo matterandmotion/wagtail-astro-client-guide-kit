@@ -1,8 +1,8 @@
 /**
  * `kit sample export`: makes the guide's sample content (sample/content.json and sample/media/)
  * from the developer's local database of the website, so the screenshots show the client's real
- * content. The database is never written: a SQLite file is copied and the copy is read; a
- * PostgreSQL database is read in a read-only transaction.
+ * content. The database is never written: a SQLite file is copied with SQLite's backup API (one
+ * read-only read) and the copy is read; a PostgreSQL database is read in a read-only transaction.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -14,7 +14,7 @@ import { PATHS, backendEnv, ensureSite, siteState } from '../lib/local-site.mjs'
 import {
   DATABASE_ENV,
   PEOPLE_WORDS,
-  copySqlite,
+  backupSqlite,
   databaseCandidates,
   databaseSource,
   exportBootstrap,
@@ -45,8 +45,10 @@ npm run site, which rebuilds the local copy with it.
 Options:
   --database <db>    the database to read:
                      - a SQLite file, relative to the website repo or absolute (the starter's
-                       local database is backend/db.sqlite3). It's copied first; only the copy
-                       is read (and migrated, when it's behind the website's code).
+                       local database is backend/db.sqlite3). It's copied first, with SQLite's
+                       backup API in one read-only read, so the copy is whole even while the
+                       website's server writes to it; only the copy is read (and migrated, when
+                       it's behind the website's code).
                      - a PostgreSQL database on this machine: postgresql://localhost/<name>
                        (user, password and port in the address if it needs them). It's read in
                        a read-only transaction.
@@ -168,19 +170,21 @@ async function exportSample({ config, repo, commit, source, work, values, limit,
   if (source.kind === 'sqlite') {
     if (!existsSync(source.file)) throw new KitError(`No database at ${source.file}.`);
     if (!isSqliteFile(source.file)) throw new KitError(`${source.file} isn't a SQLite database.`);
-    const copy = join(work, basename(source.file));
-    copySqlite(source.file, copy);
     shown = relative(repo, source.file).startsWith('..') ? source.file : relative(repo, source.file);
-    log(`Copied ${shown} (${mb(statSync(source.file).size)}); reading the copy`);
+  } else shown = source.shown;
+
+  // 2. read it with the website's own models, after copying a SQLite file with the local
+  // copy's Python
+  await ensureBackend(config, commit);
+  if (source.kind === 'sqlite') {
+    const copy = join(work, basename(source.file));
+    const { bytes, ms } = await backupSqlite({ backendDir: PATHS.backend, env: backendEnv(config), file: source.file, target: copy });
+    log(`Copied ${shown} (${mb(bytes)}) with SQLite's backup API, in one ${ms} ms read; reading the copy`);
     database = { ENGINE: 'django.db.backends.sqlite3', NAME: copy };
   } else {
-    shown = source.shown;
     log(`Reading ${shown} in a read-only transaction`);
     database = source.settings;
   }
-
-  // 2. read it with the website's own models
-  await ensureBackend(config, commit);
   const optionsFile = join(work, 'options.json');
   const recordsFile = join(work, 'records.json');
   writeFileSync(

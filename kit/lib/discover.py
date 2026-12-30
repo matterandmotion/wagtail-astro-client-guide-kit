@@ -166,6 +166,24 @@ def form_field_kind(form_field):
     return type(form_field).__name__.removesuffix("Field").lower() or "text"
 
 
+def max_length_of(form_field):
+    """The fewest characters a form field takes, or None: its own max_length, a
+    MaxLengthValidator the form added (wagtail-astro-starter's HeadlessPageForm limits the
+    search description that way, from 0.3.0), or the maxlength its widget gives the browser."""
+    from django.core.validators import MaxLengthValidator
+
+    limits = []
+    if isinstance(getattr(form_field, "max_length", None), int):
+        limits.append(form_field.max_length)
+    for validator in getattr(form_field, "validators", []):
+        if isinstance(validator, MaxLengthValidator) and isinstance(validator.limit_value, int):
+            limits.append(validator.limit_value)
+    attr = getattr(getattr(form_field, "widget", None), "attrs", {}).get("maxlength")
+    if attr is not None and str(attr).strip().isdigit():
+        limits.append(int(str(attr).strip()))
+    return min(limits) if limits else None
+
+
 def rich_text_features(form_field, model_field):
     features = getattr(form_field.widget, "features", None)
     if features is None:
@@ -296,8 +314,9 @@ class Blocks:
         else:
             out["kind"] = type(block).__name__.removesuffix("Block").lower() or "block"
 
-        if field is not None and getattr(field, "max_length", None):
-            out["maxLength"] = field.max_length
+        limit = max_length_of(field) if field is not None else None
+        if limit:
+            out["maxLength"] = limit
         default = scalar(getattr(meta, "default", None))
         if default is not None and out["kind"] not in ("blocks", "rows", "struct"):
             out["default"] = default
@@ -442,8 +461,9 @@ class Forms:
                     out["options"] = choices_of(form_field.choices)
             if kind == "choice" and getattr(form_field.widget, "allow_multiple_selected", False):
                 out["multiple"] = True
-            if getattr(form_field, "max_length", None):
-                out["maxLength"] = form_field.max_length
+            limit = max_length_of(form_field)
+            if limit:
+                out["maxLength"] = limit
         help_text = text(bound.help_text)
         if help_text:
             out["helpText"] = help_text
@@ -833,6 +853,8 @@ def config_facts():
         "passwordReset": bool(getattr(settings, "WAGTAIL_PASSWORD_RESET_ENABLED", True)),
         "languages": content_languages,
         "adminLanguages": [code for code, _ in permitted] if permitted else None,
+        # wagtail-astro-starter 0.3.0 and later; HeadlessPageForm applies it to the field
+        "searchDescriptionMaxLength": getattr(settings, "SEARCH_DESCRIPTION_MAX_LENGTH", None),
         "uploads": {
             "imageMaxBytes": getattr(settings, "WAGTAILIMAGES_MAX_UPLOAD_SIZE", 10 * 1024 * 1024),
             "imageMaxPixels": getattr(settings, "WAGTAILIMAGES_MAX_IMAGE_PIXELS", 128_000_000),

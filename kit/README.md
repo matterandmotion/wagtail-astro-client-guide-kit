@@ -25,7 +25,8 @@ own files:
 - **The website repo is only read.** Files come from a commit (`git show`, `git archive`), never
   from its working tree. The website's own databases, uploads and settings are never opened,
   except to read them when a command says it does: `sample:export` reads a copy of a SQLite
-  database, or a PostgreSQL database in a read-only transaction.
+  database (made with SQLite's backup API, through a read-only connection), or a PostgreSQL
+  database in a read-only transaction.
 - **Only localhost.** Commands that talk to a running website refuse any address except
   `localhost` and `127.0.0.1`.
 - **No credentials reach the local copy.** It runs with a fresh SQLite database and keys of its
