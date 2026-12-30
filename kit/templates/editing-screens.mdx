@@ -15,6 +15,8 @@ import Screen from '@kit/components/Screen.astro';
     order (npm run coverage -- --details lists them under editing-screens);
   - then the other screens the guide covers, each with where it sits in the sidebar.
   One line and a link each: no steps, no field lists. The articles linked to explain the rest.
+  Each page type's own article starts with "## The editor", showing this article's first shot of
+  that editor again and linking back to its section here (npm run check asks for both links).
   The shots: whole screens, each with its tab or sidebar entry marked (kit/playbook/05-screenshots.md):
     const tab = (name) => `role=tab[name="${name}"]`;
     { name: 'start/glance-home', page: '/', mark: tab('Content') },

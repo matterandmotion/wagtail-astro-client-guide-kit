@@ -163,6 +163,16 @@ each with what opens it marked.
 - **Where the local copy can't show the live state** (Deployments has no rebuilds), use the shot
   the guide already has, cropped as it is, rather than marking a misleading one.
 
+## The editor of a page type
+
+Each page type's article starts with its editor ([04](04-writing.md#a-page-of-the-website-page-by-page)):
+the editor on its first tab, at the normal width, with every tab showing and the first one
+marked. That's the first tab's shot of the editing screens at a glance: use the same
+`<Screen name>` in both places, without `width` in the article, so it shows full size there.
+When the click that opens the editor isn't obvious (the pencil beside Home in the Pages menu,
+as under [Marking where to click](#marking-where-to-click)), shoot it once and show it in both
+places as well.
+
 ## Whose view
 
 The local copy signs in as Alex Morgan, an administrator, so every admin shot is an

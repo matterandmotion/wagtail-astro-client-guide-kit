@@ -4,6 +4,51 @@ What each version of the kit does, for developers deciding whether to bring a gu
 folder up to date (`npm run kit -- update`). A guide never has to update: it keeps working with
 the kit it was made with.
 
+## 0.2.3
+
+Each page type's article shows its editor. Readers opening "The home page" looked for what its
+editor looks like and found it only in "The editing screens at a glance". Checked against
+Wagtail 7.4.5 and wagtail-astro-starter 0.3.0, on the starter's demo site and on the first real
+guide.
+
+**Page articles start with "The editor"**, the first section after the introduction, before
+"What's where". It has:
+- "To open it:" in one line, with a marked screenshot of the click when it isn't obvious;
+- the editor on its first tab, at the normal width, with every tab showing and the first one
+  marked. This is the first shot of the editing screens at a glance, reused;
+- the tabs in one sentence;
+- a link to the page type's section in the editing screens at a glance.
+
+**`npm run check`** reads it from the built guide (group `editor`), once the editing screens at
+a glance are documented in `coverage.json`. For each documented page type:
+- **It fails** when the article has no section that links to the editing screens at a glance and
+  shows a screenshot. The message names the article and what to add. It finds the section by its
+  link rather than its heading, so it works in any language.
+- **It fails** when the editing screens at a glance don't link to the page type's article: each
+  page type needs its section there. Sidebar links don't count.
+- **It fails** when the page type is documented only in the editing screens at a glance, which
+  is an index, not an article.
+- **It only warns** when the section comes after other sections. Where a section sits is easy
+  to get wrong for a good reason (an article that starts with something more urgent), so it
+  doesn't stop a guide.
+
+**The checklist:** `editing-screens` says each page type's article links back to it.
+
+**The playbook:**
+- 04: "A page of the website" gets "The editor" as its step 3, with an example; the editing
+  screens at a glance say each page type's article shows their first shot again.
+- 05: "The editor of a page type": reuse the first tab's shot of the index, full size.
+- 03: the plan mentions the section. 06: the new messages and the warning.
+
+**Updating a guide:**
+- Run `npm run check`. For each page type it names, add "## The editor" right after the
+  article's introduction (playbook 04, "A page of the website"). Reuse the shots of the editing
+  screens at a glance: the same `<Screen name>`, without `width`.
+- If it says the editing screens at a glance don't link to an article, add that page type's
+  section there, with the link.
+- No new screenshots are needed, unless a click to open an editor isn't obvious and has no
+  shot yet.
+
 ## 0.2.2
 
 Screenshots can show where to click, and every guide starts with a picture of each screen

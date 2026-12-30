@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { parsePage, privacyProblems, resolveLink } from '../lib/built-site.mjs';
-import { applies, checkCoverage, compareVersions, fieldsNotShown, pageTypeTabs, requiredItems, screenId, SITE_LISTS, syncCoverage, unverifiedVersions, usesFieldKind } from '../lib/coverage.mjs';
+import { linkedPage, parsePage, privacyProblems, resolveLink } from '../lib/built-site.mjs';
+import { applies, checkCoverage, compareVersions, editorSectionProblems, fieldsNotShown, pageTypeTabs, requiredItems, screenId, SITE_LISTS, syncCoverage, unverifiedVersions, usesFieldKind } from '../lib/coverage.mjs';
 import { hasChange, loadChecklist } from '../commands/coverage.mjs';
 import { hiddenTabHint } from '../commands/check.mjs';
 
@@ -215,6 +215,79 @@ test('reads field tables, screenshots, anchors and text from a built page', () =
   assert.ok(problems.some((p) => p.includes('HEADLESS_BUILD_TOKEN')), 'a secret setting with a value');
   assert.ok(!problems.some((p) => p.includes('FORMS_SIGNING_SECRET')), 'the example files\' placeholder is no secret');
   assert.ok(!privacyProblems(pages, ['office@client.de']).some((p) => p.includes('office@client.de')));
+});
+
+// a built article as Starlight writes it: the sidebar links to every page, the footer to the next one
+const article = (sections, { intro = '', footer = '' } = {}) =>
+  parsePage(`<html><body><nav><a href="/start/editing-screens/">The editing screens at a glance</a><a href="/pages/home/">Home</a></nav>
+    <main><h1 id="_top">Title</h1><div class="sl-markdown-content"><p>${intro}</p>
+    ${sections.map(([id, body]) => `<div class="sl-heading-wrapper level-h2"><h2 id="${id}">${id}</h2><a class="sl-anchor-link" href="#${id}"></a></div>${body}`).join('\n')}
+    </div><footer><a href="${footer}">Next</a></footer></main></body></html>`);
+const shot = (name) => `<img class="kit-screen" data-screen="${name}" src="/x.webp" alt="x">`;
+const editorSection = ['the-editor', `<p>To open it…</p>${shot('start/glance-home')}<a href="/start/editing-screens/#the-home-pages-editor">every tab</a>`];
+const glance = article([['the-home-pages-editor', `${shot('start/glance-home')}<a href="/pages/home/">The home page</a>`], ['the-form-pages-editor', '<a href="/pages/contact/#the-form">The contact form</a>']]);
+const documented = (where) => ({ status: 'documented', where });
+const editorCoverage = (home, form = documented('/pages/contact/')) => ({ items: { 'editing-screens': documented('/start/editing-screens/'), 'page:pages.HomePage': home, 'page:pages.FormPage': form } });
+
+test("reads a built article's sections: their links and screenshots, without the sidebar or the footer", () => {
+  const page = article([editorSection, ['whats-where', '<table><tr><td>x</td></tr></table>']], { intro: '<a href="/start/">intro</a>', footer: '/start/editing-screens/' });
+  assert.deepEqual(page.sections.map((s) => s.id), ['the-editor', 'whats-where']);
+  assert.deepEqual(page.sections[0].screens.map((s) => s.name), ['start/glance-home']);
+  assert.deepEqual(page.sections[0].links, ['#the-editor', '/start/editing-screens/#the-home-pages-editor']);
+  assert.deepEqual(page.sections[1].links, ['#whats-where'], 'neither the intro nor the footer belong to a section');
+  assert.equal(linkedPage('/start/editing-screens/#x'), '/start/editing-screens');
+  assert.equal(linkedPage('../../start/editing-screens/', '/pages/home/'), '/start/editing-screens');
+  assert.equal(linkedPage('#x', '/pages/home/'), '/pages/home');
+  assert.equal(linkedPage('https://example.com/start/'), null);
+});
+
+test("each documented page type's article shows its editor first, linking to the editing screens at a glance", () => {
+  const contact = article([['the-editor', `${shot('start/glance-form')}<a href="../../start/editing-screens/#the-form-pages-editor">every tab</a>`], ['the-form', '']]);
+  const site = (home) => new Map([['/start/editing-screens/', glance], ['/pages/home/', home], ['/pages/contact/', contact]]);
+  const check = (home, coverage = editorCoverage(documented(['/pages/home/', '/projects/grid/']))) => editorSectionProblems({ model, coverage, pages: site(home) });
+
+  assert.deepEqual(check(article([editorSection, ['whats-where', '']])), { errors: [], warnings: [] });
+
+  // no such section: says what to add, and where
+  let { errors } = check(article([['whats-where', '<a href="/start/">x</a>']], { intro: '<a href="/start/editing-screens/">an intro link is no section</a>', footer: '/start/editing-screens/' }));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^page:pages\.HomePage: \/pages\/home\/ doesn't show the Home page's editor\. Add a section "The editor" right after the introduction, before "What's where"/);
+  assert.match(errors[0], /playbook 04/);
+
+  // a section with the link but no screenshot
+  ({ errors } = check(article([['the-editor', '<a href="/start/editing-screens/#the-home-pages-editor">x</a>']])));
+  assert.match(errors[0], /\/pages\/home\/#the-editor links to \/start\/editing-screens\/ but shows no screenshot/);
+
+  // after other sections: a warning
+  const late = check(article([['whats-where', ''], editorSection]));
+  assert.deepEqual(late.errors, []);
+  assert.match(late.warnings[0], /\/pages\/home\/#the-editor shows the Home page's editor after other sections/);
+
+  // another of its pages may show it
+  assert.equal(check(article([['whats-where', '']]), editorCoverage(documented(['/projects/grid/', '/pages/home/']))).errors.length, 1);
+  const elsewhere = new Map([...site(article([['whats-where', '']])), ['/projects/grid/', article([editorSection])]]);
+  assert.deepEqual(editorSectionProblems({ model, coverage: editorCoverage(documented(['/pages/home/', '/projects/grid/'])), pages: elsewhere }).errors, []);
+
+  // documented only in the index
+  ({ errors } = check(article([editorSection]), editorCoverage(documented('/start/editing-screens/#the-home-pages-editor'))));
+  assert.match(errors[0], /documented only in \/start\/editing-screens\/.*an article of its own/);
+
+  // not checked: page types not documented, and guides without the editing screens at a glance yet
+  assert.deepEqual(check(article([]), editorCoverage({ status: 'not-applicable', reason: 'x' })).errors, []);
+  const noIndex = editorCoverage(documented('/pages/home/'));
+  noIndex.items['editing-screens'] = { status: 'todo' };
+  assert.deepEqual(check(article([]), noIndex).errors, []);
+});
+
+test('the editing screens at a glance link to each documented page type\'s article', () => {
+  const pages = new Map([
+    ['/start/editing-screens/', article([['the-home-pages-editor', '<a href="/pages/home/">The home page</a>']])],
+    ['/pages/home/', article([editorSection])],
+    ['/pages/contact/', article([['the-editor', `${shot('start/glance-form')}<a href="/start/editing-screens/#the-form-pages-editor">x</a>`]])],
+  ]);
+  const { errors } = editorSectionProblems({ model, coverage: editorCoverage(documented('/pages/home/')), pages });
+  assert.equal(errors.length, 1, 'the sidebar link to /pages/contact/ doesn\'t count');
+  assert.match(errors[0], /^page:pages\.FormPage: \/start\/editing-screens\/, the editing screens at a glance, doesn't link to \/pages\/contact\//);
 });
 
 test("the kit's checklist is well formed", { skip: !existsSync(CHECKLIST) && 'no kit/checklist/wagtail-admin.json yet' }, () => {

@@ -82,6 +82,8 @@ them asks questions while running, so they're safe to run without a terminal.
 
 - **`npm run check` passes.** That means:
   - every item in `coverage.json` is documented or has a reason
+  - every page type's article starts with its editor, linked to and from the editing screens at
+    a glance
   - every field is in a table or excused
   - every screenshot is taken
   - every link works

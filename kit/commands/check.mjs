@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { KitError, loadConfig, ROOT } from '../lib/config.mjs';
 import { articleProblems } from '../lib/articles.mjs';
 import { privacyProblems, readBuiltSite, resolveLink } from '../lib/built-site.mjs';
-import { checkCoverage, fieldsNotShown, requiredItems, unverifiedVersions } from '../lib/coverage.mjs';
+import { checkCoverage, editorSectionProblems, fieldsNotShown, requiredItems, unverifiedVersions } from '../lib/coverage.mjs';
 import { fieldsOf } from '../lib/discover.mjs';
 import { FILE as COVERAGE, loadChecklist, loadDiscovery } from './coverage.mjs';
 
@@ -22,6 +22,9 @@ setting, block, tab or field the website doesn't have. Then builds the guide (np
 and checks:
   coverage     every item in coverage.json for this site is documented (on a page that
                exists) or has a reason; nothing is left "todo"   (npm run coverage)
+  editor       the article of each documented page type shows its editor in a section near
+               the top that links to the editing screens at a glance, and they link back to
+               it; warns when that section comes after others
   fields       every field of a documented page type, snippet, setting or block is in a
                <Fields> table, or listed under "fields" in coverage.json with a reason
   screenshots  none still to take; warns about ones taken from another Wagtail version or
@@ -97,6 +100,9 @@ export async function run(args) {
     const result = checkCoverage({ coverage, required, resolve: (href) => resolveLink(pages, href) });
     report('coverage', result.errors, errors);
     report('coverage', result.warnings, warnings);
+    const editor = editorSectionProblems({ model, coverage, pages });
+    report('editor', editor.errors, errors);
+    report('editor', editor.warnings, warnings);
   }
 
   // <Fields> tables carry the coverage id of what they show (data-item); row tables don't count

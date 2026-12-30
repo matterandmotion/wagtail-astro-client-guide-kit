@@ -65,7 +65,8 @@
         "Early in Getting started, right after the admin tour: what each screen looks like before readers click it, so nothing is a surprise. The Welcome page points to it as the place to start",
         "Each page type the guide documents: how to open its editor, the editor as it opens on its first tab with every tab showing, then one screenshot per tab (the tabs listed below), each with its tab marked, one line on what's on it, and a link to the article that explains it",
         "The other admin screens editors open: the page tree, the image library and one image, documents if the site uses them, the settings the guide documents, Redirects, Deployments, Users. One screenshot each, with where it sits in the sidebar (the entry marked, or a line such as Sidebar › Settings › Search & social), one line, and a link to its article",
-        "A visual index only: whole screens shown small, no steps or field descriptions that repeat the detailed articles"
+        "A visual index only: whole screens shown small, no steps or field descriptions that repeat the detailed articles",
+        "Each page type's own article starts with a section The editor (how to open it, the editor on its first tab with that tab marked, its tabs in one sentence, a link to its section here); npm run check asks for it"
       ],
       "siteList": "pageTypeTabs"
     },

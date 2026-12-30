@@ -110,15 +110,43 @@ private address. Don't describe features the site doesn't have.
    - `**In the admin:** **Pages › Home › Pricing**, a **Standard page**` (its place in the
      page tree, and its page type as the admin names it)
 
-   Then a screenshot of the whole page, for orientation.
-3. **A table** mapping each part of the page, top to bottom, to its fields.
-4. **One section per part, top to bottom:**
+   Then a screenshot of the whole page, for orientation, and a short introduction.
+3. **"The editor"**, the first section, so readers see what they'll work in before the details:
+   - **To open it:** one line, such as "click **Pages** in the sidebar, then the pencil beside
+     **Home**", with a marked screenshot of the click when it isn't obvious;
+   - a screenshot of the editor on its first tab, at the normal width, with every tab showing and
+     the first one marked ([05](05-screenshots.md#the-editor-of-a-page-type));
+   - one sentence naming its tabs, in order;
+   - a link to this page type's section in
+     [the editing screens at a glance](#the-editing-screens-at-a-glance-start), which has a
+     picture of each tab.
+
+   ```mdx
+   ## The editor
+
+   **To open it:** click **Pages** in the sidebar, then the pencil beside **Home**.
+
+   <Screen name="start/open-home-editor" alt="The sidebar's Pages menu, open: Pages and the pencil beside Home are ringed" />
+
+   The editor opens on its **Content** tab. Its tabs are along the top: **Content**, **Gallery**
+   and **Promote**.
+
+   <Screen name="start/glance-home" alt="The home page's editor on its Content tab, with the tabs Content, Gallery and Promote; Content is ringed" />
+
+   Each tab, with a picture: [The editing screens at a glance](/start/editing-screens/#the-home-pages-editor).
+   ```
+
+   `npm run check` fails when a documented page type's article has no section that links to the
+   editing screens at a glance and shows a screenshot, and warns when that section isn't the
+   article's first.
+4. **A table** ("What's where") mapping each part of the page, top to bottom, to its fields.
+5. **One section per part, top to bottom:**
    - a screenshot of that part of the website
    - a screenshot of its fields in the admin
    - steps for the changes people make most
    - what's fixed, and what empty fields do
-5. **"Good to know":** limits, what's fixed, what happens on publish.
-6. **"All the fields":** `<Fields pageType="…" />`, plus `rows=` tables for inline lists and
+6. **"Good to know":** limits, what's fixed, what happens on publish.
+7. **"All the fields":** `<Fields pageType="…" />`, plus `rows=` tables for inline lists and
    `<Fields block="…" />` for the blocks used on the page. Link to the one article that
    documents the Promote tab, rather than repeating it on every page.
 
@@ -140,7 +168,8 @@ screens the guide covers.
 1. **One section per page type the guide documents:** how to open its editor (with a marked
    shot of the click when it isn't obvious), then one subsection per tab, in the editor's order:
    a marked screenshot of the tab, **one line** on what's on it, and a link to the article that
-   explains it. The first tab's shot is the editor as it opens, with every tab showing.
+   explains it. The first tab's shot is the editor as it opens, with every tab showing. Each page
+   type's own article shows that shot again in its section "The editor", and links back here.
 2. **"The other screens":** the page tree, the image library and one image, documents if the site
    uses them, the Settings menu and the settings the guide documents, Redirects, Deployments,
    Users. For each: where it sits (**Sidebar › Settings › Search & social**), a screenshot with

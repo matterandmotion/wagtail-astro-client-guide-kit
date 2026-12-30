@@ -31,7 +31,7 @@ export function routeOf(dist, file) {
 /** Parses one page. Exported for the tests. */
 export function parsePage(html) {
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => decode(m[1])));
-  const links = [...html.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => decode(m[1]));
+  const links = linksIn(html);
   const tables = [];
   for (const m of html.matchAll(/<table class="kit-fields"([^>]*)>([\s\S]*?)<\/table>/g)) {
     const attr = (name) => decode(new RegExp(`data-${name}="([^"]*)"`).exec(m[1])?.[1] ?? '') || null;
@@ -42,19 +42,40 @@ export function parsePage(html) {
       fields: [...m[2].matchAll(/data-field="([^"]+)"/g)].map((f) => decode(f[1])),
     });
   }
-  const screens = [...html.matchAll(/<(img|div)\s[^>]*data-screen="([^"]+)"[^>]*>/g)].map((m) => ({
+  const screens = screensIn(html);
+  // the main content's text, without scripts, styles or markup
+  const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? html;
+  const text = plain(main.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' '));
+  return { ids, links, tables, screens, text, sections: sectionsOf(main) };
+}
+
+const plain = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const linksIn = (html) => [...html.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => decode(m[1]));
+function screensIn(html) {
+  return [...html.matchAll(/<(img|div)\s[^>]*data-screen="([^"]+)"[^>]*>/g)].map((m) => ({
     name: decode(m[2]),
     missing: m[0].includes('kit-screen-missing'),
   }));
-  // the main content's text, without scripts, styles or markup
-  const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? html;
-  const text = decode(
-    main
-      .replace(/<script[\s\S]*?<\/script>/g, ' ')
-      .replace(/<style[\s\S]*?<\/style>/g, ' ')
-      .replace(/<[^>]+>/g, ' '),
-  ).replace(/\s+/g, ' ');
-  return { ids, links, tables, screens, text };
+}
+
+/**
+ * The article's sections, one per level-2 heading of the main content, in order, each with the
+ * links and screenshots it holds (up to the next level-2 heading). What comes before the first
+ * heading isn't a section.
+ * @returns {{ id: string, title: string, links: string[], screens: { name: string }[] }[]}
+ */
+function sectionsOf(main) {
+  return main
+    // Starlight's footer (the previous and next pages) isn't part of the last section
+    .replace(/<footer[\s\S]*?<\/footer>/g, '')
+    .split(/(?=<h2[\s>])/)
+    .slice(1)
+    .map((part) => ({
+      id: decode(/^<h2[^>]*\sid="([^"]+)"/.exec(part)?.[1] ?? ''),
+      title: plain(/^<h2[^>]*>([\s\S]*?)<\/h2>/.exec(part)?.[1] ?? ''),
+      links: linksIn(part),
+      screens: screensIn(part),
+    }));
 }
 
 /** Every page of the built guide, by address. */
@@ -63,6 +84,19 @@ export function readBuiltSite(dist) {
   const pages = new Map();
   for (const file of htmlFiles(dist)) pages.set(routeOf(dist, file), parsePage(readFileSync(file, 'utf8')));
   return pages;
+}
+
+/**
+ * The guide page an internal link leads to, as `/a/b` (no trailing slash; `` for the home page),
+ * or null for a link to another site or to a file.
+ */
+export function linkedPage(href, from = '/') {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) return null;
+  let path = href.split('#')[0].split('?')[0];
+  if (path === '') path = from;
+  else if (!path.startsWith('/')) path = new URL(path, `https://guide${from}`).pathname;
+  if (/\.(png|jpe?g|webp|avif|svg|gif|pdf|css|js|ico|xml|txt|json)$/i.test(path)) return null;
+  return path.replace(/\/+$/, '');
 }
 
 /**
