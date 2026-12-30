@@ -25,7 +25,7 @@ developer, not the kit. If the developer has preferences, they're in `NOTES.md`.
 Every statement must come from one of these, in this order of trust (`AGENTS.md` rule 1 points
 here):
 
-1. **The local copy's admin**, opened yourself or recorded by `npm run kit -- admin-map`
+1. **The local copy's admin**, opened yourself or recorded by `npm run admin-map`
 2. **The website's code**, and its own docs (`docs/guides/editors.md` on starter sites): what
    each field does, defaults, what's fixed, when the website changes
 3. **`src/data/site/`**, from `npm run discover`
@@ -82,7 +82,9 @@ pages are drawn by its Astro website, not by Wagtail, and change only after a re
 - **Languages,** on a multilingual site: what each language has of its own and what they share,
   and what visitors see when a translation is missing.
 - **Limits:** required fields, lengths, how many blocks or rows a field takes, which blocks it
-  offers, image sizes and formats, upload size (`profile.json` → `uploads`).
+  offers, image sizes and formats, upload size (`profile.json` → `uploads`). The tables show
+  the lengths `discover` finds, the search description's included (`profile.json` →
+  `limits`).
 - **When visitors see a change:** on starter sites, after the rebuild that publishing starts
   (Deployments shows it); a change to something shared (an image, a snippet, a setting)
   reaches every page that shows it.
@@ -180,6 +182,7 @@ import { Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
 <Fields pageType="pages.ArticlePage" from="date" to="excerpt" />
 <Fields pageType="pages.FormPage" rows="form_fields" />
 <Fields pageType="*" tab="Promote" />
+<Fields pageType="*" tab="Settings" />
 <Fields snippet="pages.Person" />
 <Fields setting="site_settings.FooterSettings" />
 <Fields block="call_to_action" />
