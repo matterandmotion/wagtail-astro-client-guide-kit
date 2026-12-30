@@ -26,6 +26,7 @@ const raw = () => ({
     languages: null,
     adminLanguages: null,
     uploads: { imageMaxBytes: 20971520, imageMaxSide: 2560, imageResizeTool: 'https://resize.example/', documentMaxBytes: 52428800, imageFormats: ['jpg', 'png'] },
+    searchDescriptionMaxLength: null,
   },
   pageTypes: {
     'pages.HomePage': {
@@ -89,6 +90,8 @@ test('builds the model: page types with their tabs, snippets, settings and block
   assert.equal(model.snippets['pages.Person'].tabs[0].heading, null, 'a form without tabs');
   assert.deepEqual(model.blockTypes.heading.usedIn, ['page:pages.HomePage.body']);
   assert.deepEqual(fieldsOf(home).map((f) => `${f.tab}/${f.name}`), ['Content/title', 'Content/hero_heading', 'Content/body', 'Promote/slug', 'Promote/seo_title', 'null/go_live_at']);
+  assert.equal(fieldsOf(home).at(-1).hiddenTab, 'Settings', 'a field of a hidden tab keeps its heading apart');
+  assert.equal(fieldsOf(home)[0].hiddenTab, undefined);
 });
 
 test('builds the profile: versions, what is switched on, and no people', () => {
@@ -108,7 +111,14 @@ test('builds the profile: versions, what is switched on, and no people', () => {
   assert.equal(profile.signIn.passwordReset, false);
   assert.equal(profile.staging, true);
   assert.equal(profile.redirects, 1);
+  assert.deepEqual(profile.limits, { searchDescription: null }, 'a site without the setting (starter before 0.3.0)');
   assert.ok(!JSON.stringify(profile).includes('@'), 'no email addresses');
+  const limited = raw();
+  limited.config.searchDescriptionMaxLength = 160;
+  assert.deepEqual(buildProfile(limited, buildModel(limited)).limits, { searchDescription: 160 });
+  const older = raw();
+  delete older.config.searchDescriptionMaxLength;
+  assert.deepEqual(buildProfile(older, buildModel(older)).limits, { searchDescription: null }, 'discover.py from before the setting');
 
   const other = raw();
   other.config.apps = ['wagtail.documents'];
@@ -153,6 +163,11 @@ test('field tables: by tab, group, rows, and a run of fields', () => {
   const all = fieldTable(model, { pageType: '*', tab: 'Promote' });
   assert.equal(all.item, 'page:*');
   assert.deepEqual(all.fields.map((f) => f.name), ['slug', 'seo_title']);
+  // the publishing schedule: in a tab Wagtail doesn't show, found by that tab or by its dialog
+  assert.deepEqual(names({ pageType: 'pages.HomePage', tab: 'Settings' }), ['go_live_at']);
+  assert.deepEqual(names({ pageType: '*', tab: 'settings' }), ['go_live_at']);
+  assert.deepEqual(names({ pageType: '*', group: 'Set publishing schedule' }), ['go_live_at']);
+  assert.ok(names({ pageType: 'pages.HomePage' }).includes('go_live_at'), 'a table of every field has them too');
 });
 
 test('field tables stop the build on anything the model lacks, saying what it has', () => {
@@ -161,8 +176,7 @@ test('field tables stop the build on anything the model lacks, saying what it ha
   assert.throws(() => fieldTable(model, {}), /exactly one of/);
   assert.throws(() => fieldTable(model, { pageType: 'pages.HomePage', snippet: 'pages.Person' }), /exactly one of/);
   assert.throws(() => fieldTable(model, { pageType: 'pages.Nope' }), /no page type "pages.Nope".*pages\.HomePage, pages\.FormPage/);
-  assert.throws(() => fieldTable(model, { pageType: 'pages.HomePage', tab: 'SEO' }), /no tab "SEO" \(it has: Content, Promote\)/);
-  assert.throws(() => fieldTable(model, { pageType: 'pages.HomePage', tab: 'Settings' }), /no tab "Settings"/, 'a tab Wagtail does not show');
+  assert.throws(() => fieldTable(model, { pageType: 'pages.HomePage', tab: 'SEO' }), /no tab "SEO" \(it has: Content, Promote, Settings\)/);
   assert.throws(() => fieldTable(model, { snippet: 'pages.Person', tab: 'Content' }), /no tabs/);
   assert.throws(() => fieldTable(model, { pageType: 'pages.HomePage', rows: 'title' }), /not a field .* with rows/);
   assert.throws(() => fieldTable(model, { pageType: 'pages.HomePage', only: ['nope'] }), /no field "nope"/);
@@ -197,6 +211,8 @@ test('lists what changed between two discoveries', () => {
   r2.config.commentsEnabled = false;
   r2.site.staging = false;
   r2.config.uploads.imageMaxSide = 3000;
+  r2.config.searchDescriptionMaxLength = 160;
+  r2.pageTypes['pages.HomePage'].tabs[1].fields[1] = { ...promote[1], maxLength: 70 };
   const after = { model: buildModel(r2), profile: buildProfile(r2, buildModel(r2), { commit: 'b' }) };
   const lines = compareDiscoveries(before, after);
   for (const expected of [
@@ -213,6 +229,8 @@ test('lists what changed between two discoveries', () => {
     '~ comments: now off',
     '~ site status staging → live',
     '~ uploads imageMaxSide: 2560 → 3000',
+    '~ limits searchDescription: null → 160',
+    '~ field page:pages.HomePage.seo_title: at most any number of → 70 characters',
   ]) assert.ok(lines.includes(expected), `missing: ${expected}\n${lines.join('\n')}`);
   assert.deepEqual(compareDiscoveries({ model: null, profile: null }, after), [], 'a first discovery has nothing to compare');
   assert.deepEqual(compareDiscoveries(before, before), [], 'nothing changed');
@@ -237,4 +255,10 @@ test('discover.py reads a real backend', { skip: !backend && 'set KIT_TEST_BACKE
   eachField(model, (f) => kinds.add(f.kind));
   for (const kind of kinds) assert.ok(KIND_WORDS[kind], `no plain words for the kind "${kind}"`);
   assert.ok(!/@(?!example\.)/.test(JSON.stringify({ model, profile })), 'no email addresses');
+  // a limit the form adds (starter 0.3.0's search description) shows on the field
+  const limit = profile.limits.searchDescription;
+  for (const p of Object.values(model.pageTypes)) {
+    const field = fieldsOf(p).find((f) => f.name === 'search_description');
+    if (field) assert.equal(field.maxLength ?? null, limit, 'the search description field has the limit the settings name');
+  }
 });

@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { parsePage, privacyProblems, resolveLink } from '../lib/built-site.mjs';
 import { applies, checkCoverage, compareVersions, fieldsNotShown, requiredItems, screenId, syncCoverage, unverifiedVersions, usesFieldKind } from '../lib/coverage.mjs';
 import { hasChange, loadChecklist } from '../commands/coverage.mjs';
+import { hiddenTabHint } from '../commands/check.mjs';
 
 const field = (name, extra = {}) => ({ name, label: name, kind: 'text', required: false, ...extra });
 const model = {
@@ -126,6 +127,19 @@ test('fields of documented parts must be shown or excused', () => {
   assert.deepEqual(fieldsNotShown({ model, coverage, shown }), [], 'a field every page type shares counts once shown for all of them');
   assert.deepEqual(fieldsNotShown({ model, coverage: { ...coverage, fields: { ...coverage.fields, 'page:*.slug': 'the Promote article covers it' } }, shown: new Set([...shown].filter((s) => s !== 'page:*.slug')) }), [], 'or once excused for all of them');
   assert.deepEqual(fieldsNotShown({ model, coverage, shown: new Set([...shown, 'page:*.hero'].filter((s) => s !== 'page:pages.HomePage.title')) }), ['page:pages.HomePage.title']);
+});
+
+test('says how to table the publishing dates, which sit in a tab Wagtail does not show', () => {
+  const schedule = { heading: 'Settings', hidden: true, fields: [field('go_live_at', { kind: 'datetime', group: 'Set publishing schedule' }), field('expire_at', { kind: 'datetime', group: 'Set publishing schedule' })] };
+  const withSchedule = structuredClone(model);
+  for (const p of Object.values(withSchedule.pageTypes)) p.tabs.push(structuredClone(schedule));
+  assert.equal(
+    hiddenTabHint(withSchedule, ['page:pages.HomePage.title', 'page:pages.HomePage.go_live_at', 'page:pages.FormPage.go_live_at', 'page:pages.HomePage.expire_at']),
+    '. go_live_at, expire_at are in the "Set publishing schedule" dialog, not a tab: <Fields pageType="*" tab="Settings" /> tables them for every page type',
+  );
+  assert.match(hiddenTabHint(withSchedule, ['page:pages.FormPage.expire_at']), /expire_at is in .* tables it for/);
+  assert.equal(hiddenTabHint(withSchedule, ['page:pages.HomePage.title']), '', 'nothing to say for other fields');
+  assert.equal(hiddenTabHint(model, ['page:pages.HomePage.title']), '');
 });
 
 test('a change in the checklist is on the site by Wagtail version, or by starter version', () => {

@@ -9,6 +9,11 @@
  *   <Fields pageType="pages.HomePage" group="Hero" />               one panel of fields
  *   <Fields pageType="*" tab="Promote" />                           the fields every page type
  *                                                                   shares, once for them all
+ *   <Fields pageType="*" tab="Settings" />                          the go-live and expiry dates:
+ *                                                                   Wagtail shows no Settings tab
+ *                                                                   (model.json: hidden), but the
+ *                                                                   Status panel's "Set publishing
+ *                                                                   schedule" dialog (the group)
  *   <Fields snippet="pages.Person" />                               a snippet
  *   <Fields setting="site_settings.TrackingSettings" />             a setting
  *   <Fields block="call_to_action" />                               a block's fields
@@ -45,6 +50,7 @@ type Field = {
   features?: string[];
   group?: string;
   tab?: string | null;
+  hiddenTab?: string | null;
   default?: string | number | boolean;
   permission?: string;
   readOnly?: boolean;
@@ -55,7 +61,7 @@ interface Props {
   snippet?: string;
   setting?: string;
   block?: string;
-  /** only this tab (its heading, as the admin shows it) */
+  /** only this tab (its heading, as the admin shows it, or as model.json names a hidden one) */
   tab?: string;
   /** only the fields of this panel (its heading) */
   group?: string;
