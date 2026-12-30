@@ -18,7 +18,9 @@ start (the default)
      packages (pnpm install --frozen-lockfile), when they changed;
   3. on a fresh database: migrates it, adds the local admin user, adds the content
      (sample/content.json with sample/media/, else the website's demo content, if it has a
-     seed_demo command), runs sample/local-data.py (if any) and runs manage.py tick;
+     seed_demo command), sets the site live as after launch (no IndexNow key, no tracking
+     IDs: nothing leaves this machine), runs sample/local-data.py (if any) and runs
+     manage.py tick;
      a changed sample also starts a fresh database;
   4. starts the Wagtail backend (runserver) on 127.0.0.1:<site.backendPort> and the Astro
      frontend (astro dev) on localhost:<site.port>, without Cloudflare, database, email or
@@ -50,7 +52,7 @@ async function status(config) {
   const from = { sample: 'sample/content.json', seed_demo: "the website's demo content (seed_demo)", none: 'none (an empty site)' };
   const seeded = state.seeded;
   const content = state.ready && seeded
-    ? `${from[seeded.content] ?? seeded.content}${seeded.mediaFiles ? `, ${seeded.mediaFiles} media files` : ''}${seeded.localData ? ', sample/local-data.py ran' : ''}; seeded ${seeded.at}`
+    ? `${from[seeded.content] ?? seeded.content}${seeded.mediaFiles ? `, ${seeded.mediaFiles} media files` : ''}${seeded.live ? ', set live' : ''}${seeded.localData ? ', sample/local-data.py ran' : ''}; seeded ${seeded.at}`
     : 'not set up (the next start begins again with a fresh database)';
   log(`Content:   ${content}`);
   if (state.ports && (state.ports.frontend !== port || state.ports.backend !== backendPort)) {

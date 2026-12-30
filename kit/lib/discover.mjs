@@ -111,7 +111,8 @@
  *                              listings: the starter's screens (Deployments, Go-live
  *                              checklist…) and the settings the starter, its packages or the
  *                              site add
- *   staging                    true while the site is in staging (Settings › Site status), null
+ *   staging                    true while the local copy is in staging (Settings › Site status; the
+ *                              kit sets it live, as after launch), null
  *                              without wagtail-headless-seo
  *   redirects, sites           how many there are
  */

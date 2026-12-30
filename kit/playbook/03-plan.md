@@ -48,7 +48,7 @@ npm run admin-map               # → .local-site/admin-map.json: every admin sc
   - whether "Forgot password?" works (`signIn`; on starter sites it doesn't: the admin sends no
     email)
   - the admin menu as an administrator sees it, the screens the starter and the site add
-    (`starterScreens`), staging or live
+    (`starterScreens`), and the local copy's status (live: the kit sets it, as after launch)
 - **`admin-map.json`**: what each screen of this version's admin shows: headings, buttons,
   tabs, labels, the actions in its menus. Use it for exact wording, and open the local admin
   yourself for anything it doesn't answer. It isn't committed, because it holds content titles.
@@ -161,7 +161,7 @@ around Wagtail's structure. A shape that works:
 | The site's own groups | e.g. `journal/`, `team/` | Content the client adds often (writing an article, adding a person), and the site's own admin screens |
 | Languages | `languages/` | Only for multilingual sites |
 | Images and files | `media/` | The image library, preparing images (the site's limits), documents, collections |
-| Site-wide | `site/` | The menu and the footer, settings, search engines and sharing, redirects, Deployments, staging and going live |
+| Site-wide | `site/` | The menu and the footer, settings, search engines and sharing, redirects, Deployments, the site's status (after launch) |
 | People | `people/` | Users and groups, your account |
 | Help | `help/` | What's fixed in the design, troubleshooting, areas for the developers |
 

@@ -45,7 +45,7 @@ unless the developer decides otherwise ([08 Publishing](08-publishing.md)).
    - What does the client call things? (their words for pages, sections, products)
    - Who will use the admin, and in which group, or as an administrator?
    - Anything about the site the code doesn't show? (what's live, what's coming, what's off;
-     whether the site is still in staging)
+     whether the site is still in staging: the guide shows the admin as after launch either way)
    - Which parts of the admin should the client not touch?
 4. **`package.json`**: set `name` to the guide's name. `package-lock.json` repeats it twice;
    `npm install` (below) changes both, and nothing else, when npm is new enough.

@@ -165,13 +165,26 @@ sample left out show as missing there; `sample:export` lists them. If a screensh
 them, export again with what it needs (`--include`, or without `--limit`), or recreate it in
 `sample/local-data.py` and say in `NOTES.md` that it's made up.
 
-### Match the live site's state
+### The site is live, as after launch
 
-Starter sites have a status in **Settings › Site status**: staging (the admin shows a banner,
-and the website is hidden from search engines) or live. A fresh local copy with the demo content
-is in staging, as every new site is; a sample carries the status of the database it came from.
-If that isn't the live site's, set the copy the same way in `sample/local-data.py` (see the
-template), so the screenshots show the banner only when the live admin does.
+Starter sites have a status in **Settings › Site status**: staging (before launch: the admin
+shows a Staging banner on every screen, and the website is hidden from search engines) or live.
+The client uses the admin after launch, so the guide shows it that way, whatever the live site's
+status today: on a fresh database the kit sets the local copy live, after the content and before
+`sample/local-data.py`. The screenshots then show no banner, and the Go-live checklist and Site
+status in their live state.
+
+Going live the usual way reaches outside (an IndexNow key, a full rebuild, then search engines
+told about every page), so the kit writes the status straight to the database instead, and:
+- **the IndexNow key stays empty**, so the site never submits to IndexNow;
+- **the tracking IDs** in Settings › Tracking & consent **are emptied**: a live website loads
+  its trackers, so the local website opened in a browser would count visits in the client's
+  analytics ([05](05-screenshots.md#where-a-shot-differs-from-what-readers-see) says how to show
+  them);
+- **the production URL is `site.url`**, or the one the content has when `site.url` is empty.
+
+The local copy has no deploy hook and no Cloudflare credentials either, so its rebuilds end as
+Skipped. Don't change the status or put tracking IDs back in `sample/local-data.py`.
 
 ### When loading the sample fails
 
@@ -190,7 +203,6 @@ fresh database at the next `npm run site`. It's the place for:
   versions, and no revisions)
 - **a form submission**, for screenshots of Forms (submissions never come with the sample)
 - **an owner** for the sample's pages, which have none
-- **the site's status** in Settings › Site status
 - **the live site's groups**, when they differ from the ones the local copy makes, as the
   developer describes them (the sample never carries groups;
   [03](03-plan.md#what-each-group-sees))

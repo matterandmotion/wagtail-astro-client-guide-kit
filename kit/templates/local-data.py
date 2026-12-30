@@ -54,13 +54,11 @@ if form_page:
 # if admin:
 #     Page.objects.filter(depth__gt=1, owner__isnull=True).update(owner=admin)
 
-# The site in staging, like the live site before it goes live (Settings > Site status,
-# from wagtail-headless-seo): the admin then shows the staging state.
-# from wagtail.models import Site
-# from wagtail_headless_seo.models import SiteStatusSettings
-# status = SiteStatusSettings.for_site(Site.objects.get(is_default_site=True))
-# status.status = "staging"
-# status.save()
+# The site's status (Settings > Site status): the kit has already set it live before this
+# file runs, as the website is after launch, with no IndexNow key and no tracking IDs, so
+# nothing leaves this machine (kit/lib/site-live.py). Leave both alone here: saving the
+# status makes an IndexNow key and asks for a full rebuild, and a tracking ID makes the local
+# website count visits in the client's analytics whenever it's opened in a browser.
 
 # A group as the live site has it, when it isn't one the local copy already has (Wagtail
 # makes Editors and Moderators): the sample never carries groups, so recreate the ones the

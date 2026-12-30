@@ -149,7 +149,7 @@ Be most careful with these screens. Crop them to what the article needs, or leav
 - **Settings › Users** and **Groups**, and anything that names people: page history, Site
   history, comments, the lock and "currently viewing" notices
 - **Forms** (the submissions) and **Reports › Form submissions to review**
-- **Settings › Site status** (the IndexNow key) and other screens for the developers
+- **Settings › Site status**, the **Go-live checklist** and other screens for the developers
 - **Any list** that shows people's names
 
 The local copy's own user, Alex Morgan (`admin@example.com`), is made up and fine to show; it
@@ -161,6 +161,28 @@ default picture instead of Gravatar's; anything else may need an `actions` step.
 ## Where a shot differs from what readers see
 
 Write the text around these differences, and check the alt text says only what the shot shows:
+- **The site is live, as after launch** ([02](02-local-copy.md#the-site-is-live-as-after-launch)),
+  even when the live site is still in staging: the client uses the admin after launch. So no
+  shot shows the Staging banner. Give it one sentence where the guide describes the site's
+  status, such as "Before launch, a **Staging** banner shows at the top of every admin screen; it
+  disappears when the website goes live.", with no section and no screenshot of its own.
+- **The tracking IDs are empty** in Settings › Tracking & consent (a live local website would
+  otherwise count visits). To show the live site's IDs (ask the developer, or see the sample),
+  type them in the shot, which never saves, and end with a click on something neutral, here
+  the field's help text. Wagtail may then show "You have unsaved edits" beside **Save**: crop
+  to the section (`panel: 'Tracking'`).
+  ```js
+  { name: 'site/admin-tracking', setting: 'site_settings.TrackingSettings', panel: 'Tracking',
+    actions: [
+      ['click', '#id_ga4_measurement_id'],
+      ...[...'G-ABC123XYZ'].map((key) => ['press', key]),
+      ['click', 'text=For example G-ABC123XYZ'],
+    ] },
+  ```
+- **The Go-live checklist fails the checks for the server** (no deploy hook, no build
+  tracking), which the live site passes. Crop it to what holds on the live site: its status
+  line (`selector: '.headless-seo-status', grow: true`) and **Return to staging**
+  (`selector: '.headless-seo-actions', grow: true`).
 - **Animations are stopped.** Shots are taken the way the site looks to a visitor who asks for
   less motion. A moving part, such as a slideshow, shows still, and controls that exist only
   for the movement are missing. Describe the movement from the code.

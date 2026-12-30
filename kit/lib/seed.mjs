@@ -10,8 +10,10 @@
  * 2. the website's own demo content, when it has a `seed_demo` command (the starter does);
  * 3. nothing: the site starts empty.
  *
- * Then sample/local-data.py, if the guide has one, runs once inside the backend (with Django set
- * up): the place for what the sample can't hold, like drafts or a site in staging.
+ * Then the site is set live, as the website is after launch (kit/lib/site-live.py: written so that
+ * nothing leaves this machine, with no IndexNow key and no tracking IDs), and sample/local-data.py,
+ * if the guide has one, runs once inside the backend (with Django set up): the place for what the
+ * sample can't hold, like drafts.
  */
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -22,6 +24,9 @@ import { errorTail, readKitJson } from './backend.mjs';
 
 /** Loads sample/content.json in place of what migrations made. */
 export const LOAD_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'sample-load.py');
+
+/** Sets the site live, as after launch, without anything that could leave this machine. */
+export const LIVE_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'site-live.py');
 
 /** The guide's sample files, in `root` (the guide's folder). */
 export const samplePaths = (root = ROOT) => ({
@@ -64,12 +69,14 @@ export function sampleFingerprint(root = ROOT) {
  *   runManage: (args: string[], options?: object) => Promise<{ stdout: string, stderr: string, code: number }>,
  *   runDjangoScript: (scriptPath: string, args?: string[], options?: object) => Promise<string>,
  *   commands?: Set<string>,
+ *   liveUrl?: string | null,
  * }} ctx `mediaRoot` is the backend's MEDIA_ROOT; the runners are local-site.mjs's, bound to the
- *   guide's config; `commands` are the backend's manage.py commands, when the caller has them
- * @returns {Promise<{ content: 'sample' | 'seed_demo' | 'none', mediaFiles: number, localData: boolean, objects?: number }>}
+ *   guide's config; `commands` are the backend's manage.py commands, when the caller has them;
+ *   `liveUrl` is the live website's address (site.url), for Settings › Site status
+ * @returns {Promise<{ content: 'sample' | 'seed_demo' | 'none', mediaFiles: number, live: boolean, localData: boolean, objects?: number }>}
  */
 export async function seedLocalCopy(ctx) {
-  const { root = ROOT, mediaRoot, runManage, runDjangoScript, log = () => {} } = ctx;
+  const { root = ROOT, mediaRoot, runManage, runDjangoScript, liveUrl = null, log = () => {} } = ctx;
   let { commands } = ctx;
   const paths = samplePaths(root);
   const manage = async (args, what) => {
@@ -117,6 +124,10 @@ export async function seedLocalCopy(ctx) {
     }
   }
 
+  // the admin as the client uses it after launch: no Staging banner (local-data.py may change it)
+  const { live } = readKitJson(await runDjangoScript(LIVE_SCRIPT, liveUrl ? [liveUrl] : []), 'site-live.py');
+  if (live) log('Site status: live, as after launch, with no IndexNow key and no tracking IDs');
+
   const localData = existsSync(paths.localData);
   if (localData) {
     log('Running sample/local-data.py');
@@ -124,5 +135,5 @@ export async function seedLocalCopy(ctx) {
     const said = out.replace(/^---KIT-JSON-BEGIN---$[\s\S]*?^---KIT-JSON-END---$/gm, '');
     for (const line of said.split('\n').filter((l) => l.trim())) log(`  ${line}`);
   }
-  return { content, mediaFiles, localData, ...(objects === undefined ? {} : { objects }) };
+  return { content, mediaFiles, live, localData, ...(objects === undefined ? {} : { objects }) };
 }
