@@ -4,6 +4,59 @@ What each version of the kit does, for developers deciding whether to bring a gu
 folder up to date (`npm run kit -- update`). A guide never has to update: it keeps working with
 the kit it was made with.
 
+## 0.2.1
+
+Guides show the admin as it is after launch. Editors use the admin once the website is live, and
+screenshots with the Staging banner on every screen confused them. Checked against Wagtail
+7.4.5, wagtail-astro-starter 0.3.0 and wagtail-headless-seo 0.1.0, on the starter's demo site,
+and on the first real guide.
+
+**The local copy is live** (`npm run site`): on a fresh database, after the content and before
+`sample/local-data.py`, the kit sets Settings › Site status to live (`kit/lib/site-live.py`), so
+the admin shows no Staging banner, and the Go-live checklist and Site status show their live
+state. Nothing can leave this machine because of it:
+- the status is written straight to the database, never saved through the model: no rebuild is
+  asked for, and no IndexNow key is made. A key the content brought is emptied; without one,
+  wagtail-headless-seo never submits to IndexNow;
+- the tracking IDs (Settings › Tracking & consent) are emptied: a live website loads its
+  trackers, so the local website opened in a browser would have counted visits in the client's
+  analytics;
+- the production URL is `site.url`, or the one the content has. It only shows as text in the
+  local website's pages, and screenshots block requests to it.
+The local copy still has no deploy hook and no Cloudflare credentials, so its rebuilds end as
+Skipped. Checked with every outward connection blocked and recorded, on the starter's demo site
+and on a real site: publishing while live, a full rebuild, and even a build reported as
+succeeded made no attempt to reach outside.
+
+**The checklist:** the `staging` item is gone (with the local copy live, it never applied). The
+banner gets one sentence in `go-live`, now "The site's status, after launch", with no section
+and no screenshot; the item also covers the checklist as it shows once the site is live, and
+what Return to staging does. `admin-tour`, `ai-crawlers` and `tracking` no longer ask about
+staging.
+
+**The playbook:**
+- 02: "The site is live, as after launch" replaces "Match the live site's state";
+  `sample/local-data.py` no longer sets the status, and its template says to leave the status
+  and the tracking IDs alone.
+- 05: screenshots show the live state; the banner gets one sentence; how to show the live
+  site's tracking IDs (typed in the shot, which never saves); the Go-live checklist cropped to
+  its status line and Return to staging, since the local copy fails the checks for the server.
+- 01 and 03: the guide shows the admin after launch whatever the live site's status today.
+
+**Updating a guide:**
+- Remove any block of `sample/local-data.py` that sets the site's status or the tracking IDs,
+  then run `npm run site -- reset`: the local copy starts again, live.
+- Run `npm run discover` (it reports "site status staging → live") and `npm run coverage`.
+  Remove the `staging` item from `coverage.json` if it has one, and read the `go-live` item's
+  new lines.
+- Retake every screenshot (`npm run shots`) and look at each one: the Staging banner is gone,
+  so admin screens are a little shorter, and a shot cut with `maxh` may show more. The
+  Tracking & consent fields are now empty: type the IDs in the shot (playbook 05).
+- Rewrite what the guide says about staging for readers on the live site: the banner in one
+  sentence, no section; the Go-live checklist and Site status as they are after launch.
+- Re-read playbook 02 ("The site is live, as after launch") and 05 ("Where a shot differs
+  from what readers see").
+
 ## 0.2.0
 
 Fixes from the first real guide written with the kit, and wagtail-astro-starter 0.3.0. Checked

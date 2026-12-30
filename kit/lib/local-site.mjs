@@ -573,6 +573,7 @@ async function setUpDatabase(config, log) {
     root: ROOT,
     commands,
     mediaRoot: resolve(PATHS.backend, info.mediaRoot),
+    liveUrl: config.site.url,
     log,
     // seedLocalCopy checks the results itself
     runManage: (args, options) => step(`manage.py ${args.join(' ')}`, () => runManage(config, args, options), { check: false }),
