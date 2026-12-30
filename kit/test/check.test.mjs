@@ -2,9 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { parsePage, privacyProblems, resolveLink } from '../lib/built-site.mjs';
-import { applies, checkCoverage, compareVersions, fieldsNotShown, requiredItems, screenId, syncCoverage, unverifiedVersions, usesFieldKind } from '../lib/coverage.mjs';
+import { applies, checkCoverage, compareVersions, fieldsNotShown, pageTypeTabs, requiredItems, screenId, SITE_LISTS, syncCoverage, unverifiedVersions, usesFieldKind } from '../lib/coverage.mjs';
 import { hasChange, loadChecklist } from '../commands/coverage.mjs';
 import { hiddenTabHint } from '../commands/check.mjs';
+
+// kit/checklist/wagtail-admin.json is written separately; check it once it's there
+const CHECKLIST = new URL('../checklist/wagtail-admin.json', import.meta.url);
 
 const field = (name, extra = {}) => ({ name, label: name, kind: 'text', required: false, ...extra });
 const model = {
@@ -101,6 +104,30 @@ test("required items: checklist items that apply, then the site's own parts", ()
   assert.equal(screenId('Tracking & consent'), 'tracking-and-consent');
 });
 
+test("the editing screens list each documented page type's tabs, without hidden ones", () => {
+  const withHidden = structuredClone(model);
+  withHidden.pageTypes['pages.HomePage'].tabs.push({ heading: 'Settings', hidden: true, fields: [field('go_live_at', { kind: 'date' })] });
+  const coverage = { items: { 'page:pages.FormPage': { status: 'not-applicable', reason: 'no forms here' } } };
+  assert.deepEqual(pageTypeTabs(withHidden, coverage), [{ id: 'page:pages.HomePage', label: 'Home page', tabs: ['Content', 'Promote'] }]);
+  assert.deepEqual(pageTypeTabs(withHidden, { items: {} }).map((p) => p.id), ['page:pages.HomePage', 'page:pages.FormPage']);
+  assert.deepEqual(SITE_LISTS.pageTypeTabs(withHidden, coverage), ['Home page (page:pages.HomePage): Content, Promote']);
+});
+
+test('every guide must account for the editing screens at a glance', { skip: !existsSync(CHECKLIST) && 'no kit/checklist/wagtail-admin.json yet' }, () => {
+  const checklist = loadChecklist();
+  const item = checklist.items.find((i) => i.id === 'editing-screens');
+  assert.ok(item, 'the checklist has an editing-screens item');
+  assert.equal(item.area, 'Getting started');
+  assert.equal(item.appliesIf, undefined, 'it applies to every site');
+  // the smallest site there is still needs it: nothing switched on, no page types
+  const names = ['forms', 'redirects', 'searchPromotions', 'workflows', 'comments', 'scheduledPublishing', 'locking', 'collections', 'documents', 'headless', 'seo'];
+  const bare = { model: { pageTypes: {} }, profile: { wagtail: '7.4.5', features: Object.fromEntries(names.map((n) => [n, false])) } };
+  const required = requiredItems({ checklist, ...bare });
+  assert.ok(required.some((i) => i.id === 'editing-screens'));
+  const { errors } = checkCoverage({ coverage: { items: {} }, required, resolve: () => null });
+  assert.ok(errors.includes('editing-screens: not in coverage.json (npm run coverage adds it)'));
+});
+
 test('syncs and checks coverage', () => {
   const required = [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'c', title: 'C' }, { id: 'd', title: 'D' }];
   const { coverage, added, stale } = syncCoverage({ items: { a: { status: 'documented', where: '/start/#ok' }, old: { status: 'todo' } } }, required);
@@ -190,8 +217,6 @@ test('reads field tables, screenshots, anchors and text from a built page', () =
   assert.ok(!privacyProblems(pages, ['office@client.de']).some((p) => p.includes('office@client.de')));
 });
 
-// kit/checklist/wagtail-admin.json is written separately; check it once it's there
-const CHECKLIST = new URL('../checklist/wagtail-admin.json', import.meta.url);
 test("the kit's checklist is well formed", { skip: !existsSync(CHECKLIST) && 'no kit/checklist/wagtail-admin.json yet' }, () => {
   const list = JSON.parse(readFileSync(CHECKLIST, 'utf8'));
   const ids = new Set();
@@ -202,6 +227,7 @@ test("the kit's checklist is well formed", { skip: !existsSync(CHECKLIST) && 'no
     ids.add(item.id);
     assert.ok(item.title && item.area && Array.isArray(item.cover) && item.cover.length, item.id);
     for (const c of item.changes ?? []) assert.match(c.version ?? c.starter, /^\d+\.\d+(\.\d+)?$/, `${item.id}: ${c.version ?? c.starter}`);
+    if (item.siteList) assert.ok(SITE_LISTS[item.siteList], `${item.id}: no list "${item.siteList}" in SITE_LISTS`);
     assert.doesNotThrow(() => applies(item, { model, profile: fullProfile }), item.id);
   }
 });

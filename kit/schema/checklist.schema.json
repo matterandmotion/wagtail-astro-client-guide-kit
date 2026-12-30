@@ -174,6 +174,12 @@
             },
             "description": "What an article about it should say."
           },
+          "siteList": {
+            "description": "A list coverage --details prints from the site's discovery under this item (SITE_LISTS in kit/lib/coverage.mjs): pageTypeTabs, each documented page type with its editor's tabs.",
+            "enum": [
+              "pageTypeTabs"
+            ]
+          },
           "changes": {
             "type": "array",
             "description": "What changed in which version, newest first: a Wagtail version, or a starter version for a change the starter brought. A guide describes its site's versions.",

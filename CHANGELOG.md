@@ -4,6 +4,58 @@ What each version of the kit does, for developers deciding whether to bring a gu
 folder up to date (`npm run kit -- update`). A guide never has to update: it keeps working with
 the kit it was made with.
 
+## 0.2.2
+
+Screenshots can show where to click, and every guide starts with a picture of each screen
+readers will open. Editors asked for both on the first real guide: they want to know what to
+expect before they click something. Checked against Wagtail 7.4.5 and wagtail-astro-starter
+0.3.0, on the first real guide.
+
+**Shots: `mark`** draws an orange ring around what readers should click, after the shot's
+`actions`: a selector as for `actions`, or a list of them.
+
+```js
+{ name: 'projects/works-grid-tab', page: '/', mark: 'role=tab[name="Works grid"]' },
+```
+
+- The ring is drawn on a layer over the page, so nothing moves, and it stays on its element as
+  the page scrolls. It hides while its element is hidden.
+- A mark that finds nothing visible within 10 seconds fails the shot, and says which.
+- For "where to click" shots only: a tab, a sidebar entry, a pencil, a menu item.
+
+**The checklist:** a new item, `editing-screens`, "The editing screens at a glance", in Getting
+started and for every site. It is a visual index right after the tour of the admin, and covers:
+- each page type's editor, with one marked screenshot per tab;
+- the other admin screens editors open, each with where it sits in the sidebar;
+- one line and a link to the detailed article for each.
+
+`npm run coverage -- --details` lists each page type the guide documents with its editor's tabs
+under the item, from `model.json` (hidden tabs left out). Checklist items can name such a list
+(`siteList` in the schema).
+
+**The playbook:**
+- 03: the article goes in the plan, right after the admin tour; the Welcome page points to it.
+- 04: how to write it, from a new template, `kit/templates/editing-screens.mdx` (one section per
+  page type, a subsection per tab, then the other screens; one line and a link each, no steps).
+  The Welcome page names it first under "Where to start", and says once that an orange ring
+  marks what to click.
+- 05: "Marking where to click" (when to mark and when not to, one ring per shot or two far
+  apart, the selectors, the sidebar hidden in part shots) and how to shoot the visual index:
+  whole windows shown small (`width={640}`), the tab or sidebar entry marked.
+
+**Updating a guide:**
+- `npm run coverage` adds `editing-screens` as todo, so `npm run check` fails until the guide has
+  the article. Run `npm run coverage -- --details` for what it should cover and the page types'
+  tabs.
+- Copy `kit/templates/editing-screens.mdx` to `src/content/docs/start/editing-screens.mdx`, give
+  it the `sidebar.order` after the admin tour, and move the later Getting started articles down
+  one. Fill it in from the site's page types and the screens the guide documents.
+- Add its shots (playbook 05), take them with `npm run shots -- <file>`, and look at each.
+- Point the Welcome page to it, mention the orange ring under "About the screenshots", and set
+  the item to `documented` at `/start/editing-screens/`.
+- Optional: add a marked shot to steps that say "click the … tab" or "open … in the sidebar"
+  where readers might not find it.
+
 ## 0.2.1
 
 Guides show the admin as it is after launch. Editors use the admin once the website is live, and

@@ -136,6 +136,26 @@ export function requiredItems({ checklist, model, profile }) {
   return [...unique.values()];
 }
 
+/**
+ * Each page type the guide documents, with the tabs its editor shows (hidden ones left out), for
+ * the editing-screens item: one marked screenshot per tab. Page types coverage.json marks not
+ * applicable are left out.
+ * @returns {{ id: string, label: string, tabs: string[] }[]}
+ */
+export function pageTypeTabs(model, coverage) {
+  return Object.entries(model.pageTypes ?? {})
+    .filter(([key]) => coverage?.items?.[`page:${key}`]?.status !== 'not-applicable')
+    .map(([key, p]) => ({ id: `page:${key}`, label: p.label, tabs: (p.tabs ?? []).filter((tab) => !tab.hidden && tab.heading).map((tab) => tab.heading) }));
+}
+
+/**
+ * Lists a checklist item can ask `coverage --details` to print from the site's discovery
+ * (its "siteList"), as lines.
+ */
+export const SITE_LISTS = {
+  pageTypeTabs: (model, coverage) => pageTypeTabs(model, coverage).map((p) => `${p.label} (${p.id}): ${p.tabs.join(', ') || 'no tabs'}`),
+};
+
 export const STATUSES = ['documented', 'not-applicable', 'deferred', 'todo'];
 
 /**
