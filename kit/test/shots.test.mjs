@@ -21,8 +21,8 @@ test('a failed action names its step and says what to check', () => {
 
 test('a mark that finds nothing says what to check', () => {
   assert.equal(
-    markError('role=tab[name="Works grid"]'),
-    'mark: nothing on the page matched "role=tab[name=\\"Works grid\\"]" within 10 s, or it stayed hidden. Check the selector on the page, or open what holds it with actions first (a menu, a tab, a collapsed section)',
+    markError('role=tab[name="Promote"]'),
+    'mark: nothing on the page matched "role=tab[name=\\"Promote\\"]" within 10 s, or it stayed hidden. Check the selector on the page, or open what holds it with actions first (a menu, a tab, a collapsed section)',
   );
 });
 
@@ -48,7 +48,7 @@ test('shots that can be taken pass as written', () => {
     { name: 'a', kind: 'site', path: '/about/', selector: 'header', actions: [['click', 'text=Menu']], wait: 'nav' },
     { name: 'a', preview: '/about/' },
     { name: 'a', kind: 'site', preview: 6, maxh: 600 },
-    { name: 'a', page: '/', tab: 'Works grid', mark: 'role=tab[name="Works grid"]' },
+    { name: 'a', page: '/', tab: 'Promote', mark: 'role=tab[name="Promote"]' },
     { name: 'a', list: ['pages', '/'], mark: ['role=button[name="Add child page"]', 'text=Home'] },
     { name: 'a', kind: 'site', path: '/', mark: '#works-button' },
     { name: 'a', signedOut: true, mark: 'text=Forgotten password?' },
@@ -230,7 +230,7 @@ test('a mark rings its element over the page, follows it, and hides with it', { 
     await page.setContent(`<!doctype html><html><body style="margin: 0">
       <nav id="sidebar" style="position: fixed; left: 0; top: 0; width: 120px; height: 100%"><a id="side-item" style="display: block; height: 40px">Settings</a></nav>
       <main style="margin-left: 120px; height: 2000px"><div style="height: 100px"></div>
-        <a id="tab" role="tab" style="display: inline-block; margin-left: 50px; width: 100px; height: 30px">Works grid</a></main>
+        <a id="tab" role="tab" style="display: inline-block; margin-left: 50px; width: 100px; height: 30px">Promote</a></main>
     </body></html>`);
     const box = (sel) => page.evaluate((s) => {
       const r = document.querySelector(s).getBoundingClientRect();

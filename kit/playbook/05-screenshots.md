@@ -117,7 +117,7 @@ Wagtail version and website commit it came from. After renaming or removing a sh
 tells readers where to click:
 
 ```js
-{ name: 'pages/works-grid-tab', page: '/', mark: 'role=tab[name="Works grid"]' },
+{ name: 'pages/promote-tab', page: '/', mark: 'role=tab[name="Promote"]' },
 {
   name: 'pages/open-home-editor',
   actions: [['click', 'role=button[name="Pages"]'], ['wait', 1000]],

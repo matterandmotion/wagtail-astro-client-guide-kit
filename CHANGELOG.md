@@ -60,7 +60,7 @@ expect before they click something. Checked against Wagtail 7.4.5 and wagtail-as
 `actions`: a selector as for `actions`, or a list of them.
 
 ```js
-{ name: 'projects/works-grid-tab', page: '/', mark: 'role=tab[name="Works grid"]' },
+{ name: 'pages/promote-tab', page: '/', mark: 'role=tab[name="Promote"]' },
 ```
 
 - The ring is drawn on a layer over the page, so nothing moves, and it stays on its element as
